@@ -5,6 +5,7 @@ import {
   ArrowUUpRight,
   Camera,
   CaretLeft,
+  ChatCircleDots,
   Columns,
   Cube,
   CurrencyDollar,
@@ -17,15 +18,19 @@ import {
   Palette,
   Plus,
   Ruler,
+  Sparkle,
   Square,
   Stack,
   Trash,
+  UsersThree,
   Wall,
 } from '@phosphor-icons/react';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 import { Canvas2D } from '../editor2d/Canvas2D';
 import { Scene3D } from '../editor3d/Scene3D';
+import { AiStudioModal } from '../features/ai-tools/AiStudioModal';
 import { CatalogDrawer } from '../features/catalog-drawer/CatalogDrawer';
+import { CollabModal } from '../features/collab/CollabModal';
 import { ExportModal } from '../features/exports/ExportModal';
 import { RenderStudioModal } from '../features/exports/RenderStudioModal';
 import {
@@ -47,6 +52,8 @@ export const StudioShell: React.FC = () => {
   const pastCount = useFloorCraftStore((s) => s.past.length);
   const futureCount = useFloorCraftStore((s) => s.future.length);
   const deletedCount = useFloorCraftStore((s) => s.deletedRecords.length);
+  const collabStatus = useFloorCraftStore((s) => s.collabStatus);
+  const collabPeers = useFloorCraftStore((s) => s.collabPeers);
 
   const {
     closeProject,
@@ -154,6 +161,7 @@ export const StudioShell: React.FC = () => {
     { id: 'wall', label: 'Wall', icon: <Wall size={15} />, shortcut: 'W' },
     { id: 'ruler', label: 'Ruler', icon: <Ruler size={15} />, shortcut: 'M' },
     { id: 'eyedropper', label: 'Eyedropper', icon: <Eyedropper size={15} />, shortcut: 'I' },
+    { id: 'comment', label: 'Comment Pin', icon: <ChatCircleDots size={15} />, shortcut: 'P' },
   ];
 
   return (
@@ -212,7 +220,7 @@ export const StudioShell: React.FC = () => {
             <button
               type="button"
               onClick={() => setFloorMenuOpen((v) => !v)}
-              className="fc-transition flex items-center gap-1.5 rounded-xl border border-[#e2e5e9] bg-[#f8f9fb] px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#b9c2cc]"
+              className="fc-transition flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#e2e5e9] bg-[#f8f9fb] px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#b9c2cc]"
             >
               <Stack size={14} className="text-[#20bd57]" />
               <span>{floor.name}</span>
@@ -293,7 +301,7 @@ export const StudioShell: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setViewMode(tab.id)}
-                className={`fc-transition flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                className={`fc-transition flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold ${
                   viewMode === tab.id
                     ? 'bg-[#111315] text-white shadow-xs'
                     : 'text-[#4b5563] hover:text-[#111315]'
@@ -368,28 +376,54 @@ export const StudioShell: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setModal('ai', true)}
+            className="fc-transition flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#20bd57]/50 bg-[#e9f9ef] px-2.5 py-1.5 text-xs font-semibold text-[#116431] hover:bg-[#d5f5e1]"
+            title="AI Blueprint Vectorizer, Smart Auto Furnish & Design Copilot"
+          >
+            <Sparkle size={14} weight="fill" />
+            <span className="hidden lg:inline">AI Studio</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModal('collab', true)}
+            className={`fc-transition flex items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
+              collabStatus === 'connected'
+                ? 'border-[#20bd57] bg-[#e9f9ef] text-[#116431]'
+                : 'border-[#e2e5e9] bg-white text-[#111315] hover:border-[#20bd57]'
+            }`}
+            title="Live multiplayer collaboration & spatial comments"
+          >
+            <UsersThree size={15} />
+            <span className="hidden lg:inline">
+              {collabStatus === 'connected' ? `Live (${collabPeers.length})` : 'Share'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setModal('budget', true)}
-            className="fc-transition flex items-center gap-1 rounded-xl border border-[#e2e5e9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#20bd57]"
+            className="fc-transition flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#e2e5e9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#20bd57]"
             title="Shopping list & budget calculator"
           >
             <CurrencyDollar size={15} className="text-[#20bd57]" />
-            <span className="hidden lg:inline">Budget</span>
+            <span className="hidden xl:inline">Budget</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModal('render', true)}
-            className="fc-transition flex items-center gap-1 rounded-xl border border-[#e2e5e9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#20bd57]"
+            className="fc-transition flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#e2e5e9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111315] hover:border-[#20bd57]"
             title="HD/4K Render & 360° Panorama Studio"
           >
             <Camera size={15} />
-            <span className="hidden lg:inline">Render</span>
+            <span className="hidden xl:inline">Render</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModal('export', true)}
-            className="fc-transition flex items-center gap-1.5 rounded-full bg-[#20bd57] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#199f47] active:scale-[0.98]"
+            className="fc-transition flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#20bd57] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#199f47] active:scale-[0.98]"
           >
             <DownloadSimple size={14} weight="bold" />
             <span>Export</span>
@@ -431,6 +465,8 @@ export const StudioShell: React.FC = () => {
       </div>
 
       {/* Studio Modals */}
+      <AiStudioModal />
+      <CollabModal />
       <BudgetModal />
       <RenderStudioModal />
       <ExportModal />

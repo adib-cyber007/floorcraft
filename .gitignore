@@ -4,6 +4,7 @@ __pycache__/
 study/captures/
 study/checks/
 study/checks-r2/
+study/checks-p6/
 study/investigation.cany/
 study/*.out.json
 node_modules/

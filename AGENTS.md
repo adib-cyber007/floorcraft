@@ -1,12 +1,16 @@
 # FloorCraft Workspace Guide
 
-## Commands (run inside `app/`)
+## Frontend App (run inside `app/`)
 - Install dependencies: `npm install`
 - Development server: `npm run dev`
 - Typecheck: `npm run typecheck`
 - Unit tests (Vitest): `npm test`
 - Production build: `npm run build`
 - Preview production build: `npm run preview`
+
+## Collaboration & SQLite Server (run inside `server/`)
+- Install dependencies: `npm install`
+- Start REST + WebSocket server (default `http://127.0.0.1:4175`): `npm start`
 
 ## Craft Anything Verification (run from workspace root)
 - Persistent Clean-Room MCP driver: `python tools/study_mcp.py <batch.json>`

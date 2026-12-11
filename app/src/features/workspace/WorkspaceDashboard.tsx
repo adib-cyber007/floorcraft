@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Compass,
   Copy,
   Cube,
   DownloadSimple,
   Folder as FolderIcon,
   FolderPlus,
+  Globe,
   House,
   MagnifyingGlass,
   PencilSimple,
@@ -34,6 +36,7 @@ export const WorkspaceDashboard: React.FC = () => {
     importProjectJson,
     createSpace,
     createFolder,
+    setAppScreen,
     notify,
   } = useFloorCraftStore();
 
@@ -133,6 +136,22 @@ export const WorkspaceDashboard: React.FC = () => {
                 All projects
               </span>
               <span className="fc-mono text-xs opacity-75">{projects.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppScreen('gallery')}
+              className="fc-transition flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[#374151] hover:bg-[#f1f3f5] focus:outline-none focus:ring-2 focus:ring-[#20bd57]"
+            >
+              <Compass size={18} weight="regular" />
+              Community gallery
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppScreen('portal')}
+              className="fc-transition flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-[#374151] hover:bg-[#f1f3f5] focus:outline-none focus:ring-2 focus:ring-[#20bd57]"
+            >
+              <Globe size={18} weight="regular" />
+              Platform portal
             </button>
           </div>
 

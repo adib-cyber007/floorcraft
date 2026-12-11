@@ -26,6 +26,7 @@ import {
 import { formatArea, formatLength } from '../core/geometry/units';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 import type { Floor, Opening, PlacedItem, Stair, Vec2, Wall } from '../core/schema/types';
+import { collabManager } from '../features/collab/collabManager';
 import { drawItemSymbol2D } from './drawFurniture2D';
 
 interface Camera2D {
@@ -59,6 +60,8 @@ export const Canvas2D: React.FC = () => {
   const pendingCustomModelId = useFloorCraftStore((s) => s.pendingCustomModelId);
   const selection = useFloorCraftStore((s) => s.selection);
   const eyedropperSample = useFloorCraftStore((s) => s.eyedropperSample);
+  const collabPeers = useFloorCraftStore((s) => s.collabPeers);
+  const collabClientId = useFloorCraftStore((s) => s.collabClientId);
 
   const {
     setSelection,
@@ -81,8 +84,13 @@ export const Canvas2D: React.FC = () => {
     setPendingCustomModelId,
     setEyedropperSample,
     applyMaterialRef,
+    addCommentPin,
+    setActiveTool,
     notify,
   } = useFloorCraftStore();
+
+  const [pendingCommentPt, setPendingCommentPt] = useState<Vec2 | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
 
   const [cam, setCam] = useState<Camera2D>({ panX: 0, panY: 0, zoom: 68 });
   const camRef = useRef(cam);
@@ -900,6 +908,48 @@ export const Canvas2D: React.FC = () => {
         ctx.fillText(label, mid.x, mid.y - 15);
       }
 
+      // Pinned Spatial Comments
+      const floorComments = (project.comments ?? []).filter((c) => c.floorId === floor.id);
+      floorComments.forEach((c, idx) => {
+        const sc = worldToScreen({ x: c.x, y: c.y });
+        ctx.save();
+        ctx.globalAlpha = c.resolved ? 0.5 : 1;
+        ctx.fillStyle = c.color || '#20bd57';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sc.x, sc.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '700 11px "Geist Mono", monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(String(idx + 1), sc.x, sc.y + 0.5);
+        ctx.restore();
+      });
+
+      // Live Multiplayer Peer Cursors
+      for (const peer of collabPeers) {
+        if (peer.clientId === collabClientId || !peer.cursor) continue;
+        const sc = worldToScreen(peer.cursor);
+        ctx.save();
+        ctx.fillStyle = peer.color || '#2563eb';
+        ctx.beginPath();
+        ctx.moveTo(sc.x, sc.y);
+        ctx.lineTo(sc.x + 12, sc.y + 5);
+        ctx.lineTo(sc.x + 5, sc.y + 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.font = '600 11px "Manrope", sans-serif';
+        const tw = ctx.measureText(peer.name).width + 12;
+        ctx.beginPath();
+        ctx.roundRect(sc.x + 10, sc.y + 10, tw, 20, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.fillText(peer.name, sc.x + 16, sc.y + 20);
+        ctx.restore();
+      }
+
       ctx.restore();
     };
 
@@ -920,6 +970,8 @@ export const Canvas2D: React.FC = () => {
     rulerStart,
     rulerEnd,
     snapGuides,
+    collabPeers,
+    collabClientId,
   ]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1094,6 +1146,13 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
+    // Comment pin drop tool
+    if (activeTool === 'comment') {
+      setPendingCommentPt(rawWorld);
+      setCommentDraft('');
+      return;
+    }
+
     // Select & Transform tool
     const hit = hitTest(rawWorld, floor);
     if (hit.hit === 'item-rotate') {
@@ -1183,6 +1242,7 @@ export const Canvas2D: React.FC = () => {
     if (!project || !floor) return;
     const rawWorld = screenToWorld(e.clientX, e.clientY);
     setMouseWorld(rawWorld);
+    collabManager.sendCursor(rawWorld);
 
     const drag = dragRef.current;
 
@@ -1414,11 +1474,60 @@ export const Canvas2D: React.FC = () => {
                           ? 'Click on the floor plan to place a staircase'
                           : activeTool === 'ruler'
                             ? 'Click two points to measure exact distance'
-                            : activeTool === 'eyedropper'
+                            : activeTool === 'comment'
+                              ? 'Click anywhere on the floor plan to drop a pinned comment'
+                              : activeTool === 'eyedropper'
                               ? eyedropperSample
                                 ? `Painting "${eyedropperSample.sourceLabel}" · Click wall, floor or item · Alt+click to resample`
                                 : 'Click any wall, floor, or item to sample its finish'
                               : 'Drag canvas to pan · Scroll to zoom'}
+        </div>
+      )}
+
+      {/* Inline Spatial Comment Composer */}
+      {pendingCommentPt && floor && (
+        <div className="absolute left-1/2 top-14 z-30 w-80 -translate-x-1/2 rounded-2xl border border-[#d5dae0] bg-white p-3.5 shadow-lg">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (commentDraft.trim()) {
+                const pin = addCommentPin(floor.id, pendingCommentPt.x, pendingCommentPt.y, commentDraft);
+                if (pin) collabManager.broadcastCommentUpsert(pin);
+                notify('Dropped spatial comment pin', 'success');
+              }
+              setPendingCommentPt(null);
+              setCommentDraft('');
+              setActiveTool('select');
+            }}
+            className="space-y-2.5"
+          >
+            <div className="text-xs font-bold text-[#111315]">
+              Pin comment at ({pendingCommentPt.x.toFixed(1)}m, {pendingCommentPt.y.toFixed(1)}m)
+            </div>
+            <input
+              type="text"
+              value={commentDraft}
+              onChange={(e) => setCommentDraft(e.target.value)}
+              placeholder="Leave feedback for your team..."
+              autoFocus
+              className="w-full rounded-lg border border-[#d5dae0] px-2.5 py-1.5 text-xs focus:border-[#20bd57] focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingCommentPt(null)}
+                className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#5f6670] hover:bg-[#f1f3f5]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#20bd57] px-3 py-1 text-xs font-semibold text-white hover:bg-[#199f47]"
+              >
+                Post pin
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -10,9 +10,11 @@ import {
   evaluateWallPoint,
   getNodeMap,
   getWallEndpoints,
+  pointInPolygon,
   projectPointOnWall,
   uid,
 } from '../geometry/planar';
+import type { VectorizedWallSegment } from '../ai/floorPlanVectorizer';
 import {
   createApartmentProject,
   createBlankProject,
@@ -22,9 +24,13 @@ import {
   STARTER_TEMPLATES,
 } from '../schema/templates';
 import type {
+  AppScreen,
   BlueprintUnderlay,
   CameraBookmark,
   CameraMode,
+  CollabRole,
+  CollaboratorPresence,
+  CommentPin,
   CustomModelAsset,
   CustomTexture,
   DeletedRecord,
@@ -70,6 +76,7 @@ export interface ToastNotice {
 
 interface FloorCraftStore {
   hydrated: boolean;
+  appScreen: AppScreen;
   spaces: Space[];
   folders: Folder[];
   projects: Project[];
@@ -100,11 +107,23 @@ interface FloorCraftStore {
   showImportModelModal: boolean;
   showShortcutsModal: boolean;
   showTrashDrawer: boolean;
+  showAiModal: boolean;
+  showCollabModal: boolean;
   toast: ToastNotice | null;
+
+  // Live Collaboration runtime state
+  collabStatus: 'disconnected' | 'connecting' | 'connected';
+  collabServerUrl: string;
+  collabUserName: string;
+  collabUserColor: string;
+  collabRole: CollabRole;
+  collabClientId: string | null;
+  collabPeers: CollaboratorPresence[];
 
   // Derived helper
   getActiveProject: () => Project | null;
   getActiveFloor: () => Floor | null;
+  setAppScreen: (screen: AppScreen) => void;
 
   // Workspace lifecycle
   initWorkspace: () => Promise<void>;
@@ -148,7 +167,9 @@ interface FloorCraftStore {
       | 'export'
       | 'importModel'
       | 'shortcuts'
-      | 'trash',
+      | 'trash'
+      | 'ai'
+      | 'collab',
     open: boolean
   ) => void;
   notify: (message: string, tone?: 'info' | 'success' | 'error') => void;
@@ -208,9 +229,52 @@ interface FloorCraftStore {
   addMoodboardCard: (card: Omit<MoodboardCard, 'id' | 'zIndex'>) => void;
   updateMoodboardCard: (id: string, patch: Partial<MoodboardCard>) => void;
   deleteMoodboardCard: (id: string) => void;
+
+  // Phase 6B: AI Spatial Operations
+  applyVectorizedWalls: (
+    segments: VectorizedWallSegment[],
+    replaceCurrent: boolean,
+    sourceImageUrl?: string,
+    widthMeters?: number
+  ) => void;
+  applySmartFurnishToRoom: (
+    roomId: string,
+    newItems: PlacedItem[],
+    floorMaterial: MaterialRef,
+    replaceExisting: boolean
+  ) => void;
+  applyMaterialToAllWalls: (materialRef: MaterialRef) => void;
+
+  // Phase 6C: Spatial Comments & Live Collaboration
+  addCommentPin: (floorId: string, x: number, y: number, text: string) => CommentPin | null;
+  replyCommentPin: (commentId: string, text: string) => CommentPin | null;
+  toggleResolveComment: (commentId: string) => CommentPin | null;
+  deleteCommentPin: (commentId: string) => void;
+  syncCommentsFromRemote: (comments: CommentPin[]) => void;
+  replaceActiveProjectFromRemote: (project: Project) => void;
+  setCollabState: (
+    patch: Partial<
+      Pick<
+        FloorCraftStore,
+        | 'collabStatus'
+        | 'collabServerUrl'
+        | 'collabUserName'
+        | 'collabUserColor'
+        | 'collabRole'
+        | 'collabClientId'
+        | 'collabPeers'
+      >
+    >
+  ) => void;
 }
 
 const MAX_HISTORY = 55;
+
+type ProjectBroadcastHook = (project: Project) => void;
+let projectBroadcastHook: ProjectBroadcastHook | null = null;
+export function registerProjectBroadcastHook(fn: ProjectBroadcastHook | null) {
+  projectBroadcastHook = fn;
+}
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 function schedulePersistProject(project: Project) {
@@ -334,10 +398,12 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         : {}),
     });
     schedulePersistProject(next);
+    if (projectBroadcastHook) projectBroadcastHook(next);
   };
 
   return {
     hydrated: false,
+    appScreen: 'dashboard',
     spaces: [],
     folders: [],
     projects: [],
@@ -365,7 +431,19 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     showImportModelModal: false,
     showShortcutsModal: false,
     showTrashDrawer: false,
+    showAiModal: false,
+    showCollabModal: false,
     toast: null,
+
+    collabStatus: 'disconnected',
+    collabServerUrl: 'http://127.0.0.1:4175',
+    collabUserName: 'Studio Lead',
+    collabUserColor: '#20bd57',
+    collabRole: 'edit',
+    collabClientId: null,
+    collabPeers: [],
+
+    setAppScreen: (appScreen) => set({ appScreen }),
 
     getActiveProject: () => {
       const s = get();
@@ -442,6 +520,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
     openProject: (projectId) => {
       set({
+        appScreen: 'studio',
         activeProjectId: projectId,
         past: [],
         future: [],
@@ -459,6 +538,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const proj = get().getActiveProject();
       if (proj) void saveProjectToDb(proj);
       set({
+        appScreen: 'dashboard',
         activeProjectId: null,
         selection: { kind: 'none', ids: [] },
         pendingCatalogId: null,
@@ -751,6 +831,8 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         importModel: 'showImportModelModal',
         shortcuts: 'showShortcutsModal',
         trash: 'showTrashDrawer',
+        ai: 'showAiModal',
+        collab: 'showCollabModal',
       } as const;
       set({ [map[modal]]: open } as Partial<FloorCraftStore>);
     },
@@ -1526,5 +1608,189 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         draft.moodboard = draft.moodboard.filter((x) => x.id !== id);
       }, false);
     },
+
+    applyVectorizedWalls: (segments, replaceCurrent, sourceImageUrl, widthMeters = 11) => {
+      if (segments.length === 0) return;
+      mutateActiveProject((draft, currentFloor) => {
+        let targetFloor = currentFloor;
+        if (!replaceCurrent) {
+          const nextIdx = draft.floors.length;
+          const maxEl = Math.max(...draft.floors.map((f) => f.elevationY + f.defaultWallHeight), 0);
+          targetFloor = {
+            id: uid('floor'),
+            name: `Vectorized Level ${nextIdx + 1}`,
+            levelIndex: nextIdx,
+            elevationY: Number((maxEl + 0.15).toFixed(2)),
+            defaultWallHeight: currentFloor.defaultWallHeight,
+            showRoof: false,
+            roofStyle: 'gabled',
+            roofMaterial: { materialId: 'outdoor-roof-slate' },
+            nodes: [],
+            walls: [],
+            rooms: [],
+            items: [],
+            stairs: [],
+          };
+          draft.floors.push(targetFloor);
+          draft.activeFloorId = targetFloor.id;
+        } else {
+          targetFloor.nodes = [];
+          targetFloor.walls = [];
+          targetFloor.rooms = [];
+          targetFloor.items = [];
+          targetFloor.stairs = [];
+        }
+
+        for (const seg of segments) {
+          const sNode = splitWallAtNodeIfNeeded(targetFloor, seg.start) ?? getOrCreateNode(targetFloor, seg.start, 0.2);
+          const eNode = splitWallAtNodeIfNeeded(targetFloor, seg.end) ?? getOrCreateNode(targetFloor, seg.end, 0.2);
+          if (sNode.id === eNode.id) continue;
+          const dup = targetFloor.walls.some(
+            (w) =>
+              (w.startNodeId === sNode.id && w.endNodeId === eNode.id) ||
+              (w.startNodeId === eNode.id && w.endNodeId === sNode.id)
+          );
+          if (!dup) {
+            targetFloor.walls.push({
+              id: uid('wall'),
+              startNodeId: sNode.id,
+              endNodeId: eNode.id,
+              curveOffset: 0,
+              thickness: seg.thickness,
+              height: targetFloor.defaultWallHeight,
+              frontMaterial: { materialId: 'paint-white' },
+              backMaterial: { materialId: 'paint-white' },
+              openings: [],
+            });
+          }
+        }
+        if (sourceImageUrl) {
+          targetFloor.underlay = {
+            dataUrl: sourceImageUrl,
+            fileName: 'vectorized-blueprint.png',
+            widthMeters,
+            heightMeters: Number((widthMeters * 0.72).toFixed(2)),
+            offsetX: 0,
+            offsetY: 0,
+            opacity: 0.22,
+            rotation: 0,
+            locked: true,
+            visible: false,
+          };
+        }
+        recomputeRooms(targetFloor);
+      });
+      get().notify(`Converted blueprint into ${segments.length} editable 2D & 3D walls`, 'success');
+    },
+
+    applySmartFurnishToRoom: (roomId, newItems, floorMaterial, replaceExisting) => {
+      mutateActiveProject((_draft, floor) => {
+        const room = floor.rooms.find((r) => r.id === roomId);
+        if (!room) return;
+        if (replaceExisting) {
+          floor.items = floor.items.filter(
+            (it) => it.locked || !pointInPolygon({ x: it.x, y: it.y }, room.polygon)
+          );
+        }
+        floor.items.push(...newItems);
+        room.floorMaterial = { ...floorMaterial };
+      });
+    },
+
+    applyMaterialToAllWalls: (materialRef) => {
+      mutateActiveProject((_draft, floor) => {
+        for (const w of floor.walls) {
+          if (w.locked) continue;
+          w.frontMaterial = { ...materialRef };
+          w.backMaterial = { ...materialRef };
+        }
+      });
+    },
+
+    addCommentPin: (floorId, x, y, text) => {
+      const trimmed = text.trim();
+      if (!trimmed) return null;
+      const s = get();
+      const pin: CommentPin = {
+        id: uid('cmt'),
+        floorId,
+        x: Number(x.toFixed(3)),
+        y: Number(y.toFixed(3)),
+        author: s.collabUserName || 'Designer',
+        color: s.collabUserColor || '#20bd57',
+        text: trimmed,
+        resolved: false,
+        replies: [],
+        createdAt: new Date().toISOString(),
+      };
+      mutateActiveProject((draft) => {
+        if (!draft.comments) draft.comments = [];
+        draft.comments.push(pin);
+      }, false);
+      return pin;
+    },
+
+    replyCommentPin: (commentId, text) => {
+      const trimmed = text.trim();
+      if (!trimmed) return null;
+      const author = get().collabUserName || 'Designer';
+      let updated: CommentPin | null = null;
+      mutateActiveProject((draft) => {
+        const c = draft.comments?.find((x) => x.id === commentId);
+        if (!c) return;
+        c.replies.push({
+          id: uid('rep'),
+          author,
+          text: trimmed,
+          createdAt: new Date().toISOString(),
+        });
+        updated = JSON.parse(JSON.stringify(c));
+      }, false);
+      return updated;
+    },
+
+    toggleResolveComment: (commentId) => {
+      let updated: CommentPin | null = null;
+      mutateActiveProject((draft) => {
+        const c = draft.comments?.find((x) => x.id === commentId);
+        if (!c) return;
+        c.resolved = !c.resolved;
+        updated = JSON.parse(JSON.stringify(c));
+      }, false);
+      return updated;
+    },
+
+    deleteCommentPin: (commentId) => {
+      mutateActiveProject((draft) => {
+        if (draft.comments) {
+          draft.comments = draft.comments.filter((c) => c.id !== commentId);
+        }
+      }, false);
+    },
+
+    syncCommentsFromRemote: (comments) => {
+      const state = get();
+      const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
+      if (idx === -1) return;
+      const nextProjects = [...state.projects];
+      nextProjects[idx] = { ...nextProjects[idx], comments };
+      set({ projects: nextProjects });
+    },
+
+    replaceActiveProjectFromRemote: (remoteProj) => {
+      const state = get();
+      const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
+      if (idx === -1) {
+        set({ projects: [remoteProj, ...state.projects], activeProjectId: remoteProj.id, appScreen: 'studio' });
+        void saveProjectToDb(remoteProj);
+        return;
+      }
+      const nextProjects = [...state.projects];
+      nextProjects[idx] = { ...remoteProj, id: state.projects[idx].id };
+      set({ projects: nextProjects });
+      void saveProjectToDb(nextProjects[idx]);
+    },
+
+    setCollabState: (patch) => set(patch),
   };
 });

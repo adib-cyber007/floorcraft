@@ -1,5 +1,38 @@
 export type UnitSystem = 'metric' | 'imperial';
 
+export type AppScreen = 'portal' | 'gallery' | 'dashboard' | 'studio';
+
+export type CollabRole = 'edit' | 'comment' | 'view';
+
+export interface CommentReply {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface CommentPin {
+  id: string;
+  floorId: string;
+  x: number;
+  y: number;
+  author: string;
+  color: string;
+  text: string;
+  resolved: boolean;
+  replies: CommentReply[];
+  createdAt: string;
+}
+
+export interface CollaboratorPresence {
+  clientId: string;
+  name: string;
+  color: string;
+  role: CollabRole;
+  viewMode: ViewMode;
+  cursor?: Vec2;
+}
+
 export type ViewMode = '2d' | '3d' | 'split' | 'moodboard';
 
 export type CameraMode = 'orbit' | 'walkthrough';
@@ -18,7 +51,8 @@ export type ToolId =
   | 'arch'
   | 'stair'
   | 'ruler'
-  | 'eyedropper';
+  | 'eyedropper'
+  | 'comment';
 
 export type RoomShapePreset = 'rectangle' | 'l-shape' | 't-shape' | 'octagon';
 
@@ -314,6 +348,7 @@ export interface Project {
   cameras: CameraBookmark[];
   moodboard: MoodboardCard[];
   snapshots: RenderSnapshot[];
+  comments?: CommentPin[];
   environment: EnvironmentSettings;
   createdAt: string;
   updatedAt: string;

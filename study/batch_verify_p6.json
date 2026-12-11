@@ -1,0 +1,102 @@
+[
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?screen=portal",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-p6\\portal",
+      "widths": [1440, 390],
+      "include_html": false,
+      "max_height": 2600,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?screen=gallery",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-p6\\gallery",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 2000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?demo=studio&view=2d&modal=ai",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-p6\\ai-studio",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 1200,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?demo=studio&view=2d&modal=collab",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-p6\\collab",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 1200,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  }
+]
