@@ -1,0 +1,102 @@
+[
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/",
+      "width": 390,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-r2\\dashboard",
+      "widths": [390],
+      "include_html": false,
+      "max_height": 2000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?demo=studio&view=2d",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 2000,
+      "timeout_secs": 45
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-r2\\studio-2d",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 2000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?demo=studio&view=3d",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 3500,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-r2\\studio-3d",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 2000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "http://127.0.0.1:5175/?demo=studio&view=split",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 3500,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\checks-r2\\studio-split",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 2000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  }
+]

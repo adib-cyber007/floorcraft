@@ -1,0 +1,63 @@
+[
+  {
+    "tool": "core_plan_update",
+    "args": {
+      "steps": [
+        {
+          "title": "Capture landing page & navigation states (planner5d.com)",
+          "status": "done",
+          "why": "Captured at 1440/1024/390px with design tokens, layout outline, and interactive state scan."
+        },
+        {
+          "title": "Capture community gallery & project discovery (planner5d.com/gallery)",
+          "status": "done",
+          "why": "Captured at 1440/390px with project/template links and discovery UI."
+        },
+        {
+          "title": "Capture live 2D/3D web editor (planner5d.com/editor) & interactive states",
+          "status": "doing",
+          "why": "Map the core floor-plan workspace, toolbars, catalog drawer, 2D/3D toggle, inspector controls, and modals."
+        },
+        {
+          "title": "Synthesize findings, unknowns, and phased build plan",
+          "status": "todo",
+          "why": "Produce an evidence-backed architecture blueprint for approval prior to implementation."
+        }
+      ]
+    }
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "https://planner5d.com/editor",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 8000,
+      "timeout_secs": 90
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\captures\\editor",
+      "widths": [1440, 1024],
+      "include_html": false,
+      "max_height": 4000,
+      "timeout_secs": 120
+    }
+  },
+  {
+    "tool": "web_page_states_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\captures\\editor-states",
+      "width": 1440,
+      "max_states": 8,
+      "timeout_secs": 120
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  }
+]

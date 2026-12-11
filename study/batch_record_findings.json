@@ -1,0 +1,136 @@
+[
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_c7789a6a5206dd42fc6edd1c525f380f55e0af2e32f686f51cbea573f786747f",
+        "ev_21edb705521d4bfc4909e6cf28a7c6e56b772276c365b5307194a1bfd2972837",
+        "ev_27c3f54206dff21c6afd9e3732b9f8e8c6d6ff5bc6366624a160b09788348455",
+        "ev_47f222f6388198deec036bdd52b4564a780a0c0a27f4ffd32b04b4142f638893",
+        "ev_280ea64be193aa87e05efb8a9c5dda41794253433f30c52e194c0eae79346015"
+      ],
+      "statement": "Planner 5D is structured as a multi-surface web platform: (1) Marketing & Use-Case Portal (planner5d.com), (2) Community Gallery & Project Detail Pages (/gallery, /gallery/floorplans/*), (3) Auth-gated 2D/3D Web Editor (/editor redirects unauthenticated visitors to /auth/email), (4) Catalog/Shop (shop.planner5d.com), (5) AI Suite (/ai/floor-plan-to-3d-model, AI Studio, Copilot, Smart Wizard), and (6) Pro Presentation/Collaboration tools."
+    }
+  },
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_c7789a6a5206dd42fc6edd1c525f380f55e0af2e32f686f51cbea573f786747f",
+        "ev_21edb705521d4bfc4909e6cf28a7c6e56b772276c365b5307194a1bfd2972837",
+        "ev_eaac4bd5237d8036db38599e02ca65b95acdd1841f99d6d3282138c6d02433b2",
+        "ev_b58f4694bbbeb628e34a5dc317283d1ffb7877f68bace62861eec15a3fc5b619"
+      ],
+      "statement": "Observed Clean-Room visual tokens use a high-key light canvas (#ffffff primary, #f3f3f3/#f7f7f7 surface sections), Albert Sans display + Open Sans UI typography (48/36/30/24/18/16/14/12px scale), black/charcoal ink (#000000/#2c2c2c) with muted #6d6d6d secondary copy, vibrant green primary accents (#25e459/#20bd57/#33b25c), pill CTAs (100px radius), and 16-24px rounded cards."
+    }
+  },
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_f135fc208108d20f150f3ed1aaa221561dd009c798ef9429a1a71750f4846dc9",
+        "ev_85396ce4e9566c2d36740255bdc401eb609d26969028f20bf74ba43c723dd677",
+        "ev_694f6c4e800e4fbe7753c08c44eee820c552bebc54bc60c4ba134bbcf6ea1935"
+      ],
+      "statement": "The documented Web Editor geometry engine supports preset rooms, freehand/partition walls, curved (round) walls, corner splitting, per-wall thickness and independent wall height, per-room ceiling height and floor elevation, multi-floor stacking with inter-floor stairs, balconies, attics/roofs, background floor-plan image underlay, metric/imperial units, grid scaling, object snapping, ruler/distance measurement, room/object locking, and multi-object grouping."
+    }
+  },
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_b58f4694bbbeb628e34a5dc317283d1ffb7877f68bace62861eec15a3fc5b619",
+        "ev_f135fc208108d20f150f3ed1aaa221561dd009c798ef9429a1a71750f4846dc9",
+        "ev_2f94a617334c2eed6c4268e91e12a7dcc46ba3dd1d8e2e4ee05fdf5dd2bb5c01",
+        "ev_eaac4bd5237d8036db38599e02ca65b95acdd1841f99d6d3282138c6d02433b2"
+      ],
+      "statement": "The catalog and customization subsystem organizes 8K-10K items across Furniture, Home Improvement, Home Decor, Outdoor, Flooring, Lighting, Appliances, and Windows; supports resizing, 2D and 3-axis 3D rotation, custom texture uploads, color palettes, texture copy (eyedropper), custom 3D model import (.obj/.fbx/.blend), and a live Budget Calculator / Shopping List."
+    }
+  },
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_17fc4ffeb74d1a02e43926a199a11248e43fb3e2917c071cf99d4344d3732d80",
+        "ev_9de0c7b783547e4511e3d25f2fb3fb93d92b86396d2b18e5c0ef057338600053",
+        "ev_280ea64be193aa87e05efb8a9c5dda41794253433f30c52e194c0eae79346015",
+        "ev_f135fc208108d20f150f3ed1aaa221561dd009c798ef9429a1a71750f4846dc9"
+      ],
+      "statement": "3D visualization and export workflows include synchronized 2D/3D switching, hide-roof and hide-walls-in-3D cutaway views, configurable sunlight and interior light toggles, HD/4K snapshot rendering, 360-degree panoramas, automated-camera 360-degree virtual walkthroughs, PDF floor-plan export, and CAD export."
+    }
+  },
+  {
+    "tool": "core_finding_record",
+    "args": {
+      "confidence": "observed",
+      "evidence_ids": [
+        "ev_aa3fb3944680d19da6c4b2f9faee8f93d856d5f687ad5d4cd1b9e70059351d38",
+        "ev_f135fc208108d20f150f3ed1aaa221561dd009c798ef9429a1a71750f4846dc9",
+        "ev_8ecebd943422ba8dbc862ce5f68eab7b6238d2c102b7468e86ca84de774a36b9",
+        "ev_eaac4bd5237d8036db38599e02ca65b95acdd1841f99d6d3282138c6d02433b2"
+      ],
+      "statement": "Workspace & AI capabilities include Spaces/Folders project organization, duplicate/merge projects, deleted-item restoration, real-time multiplayer collaboration with view/comment/edit roles, in-project comments, moodboards, Upload-a-Plan (PNG/JPG/PDF/DXF/DWG to 3D), Smart Wizard auto-furnishing, AI Studio restyling, and AI Copilot."
+    }
+  },
+  {
+    "tool": "core_unknown_add",
+    "args": {
+      "domain": "web-editor-chrome",
+      "severity": "medium",
+      "question": "What are the exact signed-in pixel geometry, toolbar ordering, and floating inspector placements inside https://planner5d.com/editor?",
+      "evidence_for": [
+        "ev_47f222f6388198deec036bdd52b4564a780a0c0a27f4ffd32b04b4142f638893"
+      ],
+      "probes": [
+        "Optionally run `craft-anything-cli web-site-sign-in --url https://planner5d.com` with a user-owned account, then run web_site_capture and web_page_states_capture on https://planner5d.com/editor."
+      ]
+    }
+  },
+  {
+    "tool": "core_plan_update",
+    "args": {
+      "steps": [
+        {
+          "title": "Capture landing page & navigation states (planner5d.com)",
+          "status": "done",
+          "why": "Captured at 1440/1024/390px with design tokens and layout outline."
+        },
+        {
+          "title": "Capture community gallery & project detail pages (/gallery, /gallery/floorplans/*)",
+          "status": "done",
+          "why": "Mapped project discovery, gallery cards, tags, and Open-in-3D / Create CTA flows."
+        },
+        {
+          "title": "Capture editor entry (/editor), feature pages, catalog taxonomy, and Help Center web-platform spec",
+          "status": "done",
+          "why": "Confirmed auth gate on /editor; extracted complete 62-article Web Editor functional spec, catalog categories, Pro/AI/Export workflows, and pricing feature matrix."
+        },
+        {
+          "title": "Synthesize findings, unknowns, and phased Vite + React + Three.js build plan",
+          "status": "done",
+          "why": "Recorded evidence-backed findings and generated study/report.md for review before building."
+        }
+      ]
+    }
+  },
+  {
+    "tool": "core_handoff_write",
+    "args": {
+      "summary": "Clean-room Craft Anything study of Planner 5D is complete across 17 captured web surfaces (38 evidence records). Ready for user scope approval before Phase 2 implementation in Vite + React + Three.js.",
+      "next_steps": [
+        "Confirm target build phases (MVP Core Studio vs Extended Platform Suite) and brand name/aesthetic direction.",
+        "Optionally capture signed-in /editor layout via web-site-sign-in if exact toolbar parity is desired.",
+        "Scaffold Vite + React + TypeScript + Three.js (R3F) + Zustand workspace and execute Phase 2 (Core Data Model & 2D CAD Engine)."
+      ],
+      "traps": [
+        "Do not copy Planner 5D trademarks, logos, copyrighted imagery, or proprietary 3D meshes; build original procedural/parametric assets and clean branding.",
+        "Keep 2D planar wall/room graph as the single source of truth that deterministically compiles to Three.js 3D meshes so 2D and 3D stay 100% synchronized."
+      ]
+    }
+  }
+]

@@ -1,0 +1,14 @@
+# FloorCraft Workspace Guide
+
+## Commands (run inside `app/`)
+- Install dependencies: `npm install`
+- Development server: `npm run dev`
+- Typecheck: `npm run typecheck`
+- Unit tests (Vitest): `npm test`
+- Production build: `npm run build`
+- Preview production build: `npm run preview`
+
+## Craft Anything Verification (run from workspace root)
+- Persistent Clean-Room MCP driver: `python tools/study_mcp.py <batch.json>`
+- Portable CLI binary: `tools/craft-anything/craft-anything-0.7.0-windows-x64-portable/craft-anything-cli.exe`
+- Study evidence ledger & report: `study/investigation.cany/` and `study/report.md`

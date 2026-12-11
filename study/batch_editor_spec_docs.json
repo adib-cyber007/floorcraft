@@ -1,0 +1,77 @@
+[
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "https://support.planner5d.com/en/collections/19373457-create-edit-projects",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 3000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\captures\\docs-create-edit",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 12000,
+      "timeout_secs": 90
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "https://support.planner5d.com/en/collections/19635968-design-customize",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 3000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\captures\\docs-design-customize",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 8000,
+      "timeout_secs": 90
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  },
+  {
+    "tool": "web_site_open",
+    "args": {
+      "url": "https://support.planner5d.com/en/collections/19635971-renders-exporting-project",
+      "width": 1440,
+      "height": 900,
+      "headless": true,
+      "settle_ms": 3000,
+      "timeout_secs": 60
+    }
+  },
+  {
+    "tool": "web_site_capture",
+    "args": {
+      "output_directory": "C:\\Users\\moham\\Documents\\ChatGPT\\FloorPlanner 2\\study\\captures\\docs-renders-export",
+      "widths": [1440],
+      "include_html": false,
+      "max_height": 8000,
+      "timeout_secs": 90
+    }
+  },
+  {
+    "tool": "web_site_close",
+    "args": {}
+  }
+]

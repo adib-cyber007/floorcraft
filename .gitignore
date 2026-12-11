@@ -1,0 +1,15 @@
+tools/craft-anything/
+__pycache__/
+*.pyc
+study/captures/
+study/checks/
+study/checks-r2/
+study/investigation.cany/
+study/*.out.json
+node_modules/
+dist/
+*.sqlite
+*.sqlite-*
+*.db
+.env
+.env.*
