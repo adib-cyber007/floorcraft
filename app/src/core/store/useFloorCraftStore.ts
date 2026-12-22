@@ -117,6 +117,7 @@ interface FloorCraftStore {
   collabUserName: string;
   collabUserColor: string;
   collabRole: CollabRole;
+  collabRoomId: string | null;
   collabClientId: string | null;
   collabPeers: CollaboratorPresence[];
 
@@ -262,6 +263,7 @@ interface FloorCraftStore {
         | 'collabUserName'
         | 'collabUserColor'
         | 'collabRole'
+        | 'collabRoomId'
         | 'collabClientId'
         | 'collabPeers'
       >
@@ -372,9 +374,36 @@ function defaultOpeningSpec(kind: OpeningKind): { width: number; height: number;
 }
 
 export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
+  const roleInActiveRoom = (): CollabRole => {
+    const { collabRoomId, activeProjectId, collabRole } = get();
+    return collabRoomId !== null && collabRoomId === activeProjectId ? collabRole : 'edit';
+  };
+
   const mutateActiveProject = (
     mutator: (draft: Project, floor: Floor) => void,
     commitHistory = true
+  ) => {
+    if (roleInActiveRoom() !== 'edit') {
+      get().notify('You can view this shared plan but not change it.', 'info');
+      return false;
+    }
+    applyMutation(mutator, commitHistory);
+    return true;
+  };
+
+  // For changes a viewer may also make in their own copy, such as switching floors or lighting.
+  const mutateViewState = (mutator: (draft: Project, floor: Floor) => void) =>
+    applyMutation(mutator, false);
+
+  const canComment = () => {
+    if (roleInActiveRoom() !== 'view') return true;
+    get().notify('You need comment access to do that on this shared plan.', 'info');
+    return false;
+  };
+
+  const applyMutation = (
+    mutator: (draft: Project, floor: Floor) => void,
+    commitHistory: boolean
   ) => {
     const state = get();
     const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
@@ -441,6 +470,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     collabUserName: 'Studio Lead',
     collabUserColor: '#20bd57',
     collabRole: 'edit',
+    collabRoomId: null,
     collabClientId: null,
     collabPeers: [],
 
@@ -624,7 +654,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const srcFloor = src.floors[0];
       if (!srcFloor) return;
 
-      mutateActiveProject((_draft, floor) => {
+      const changed = mutateActiveProject((_draft, floor) => {
         const curBounds = computeFloorBounds(floor);
         const srcBounds = computeFloorBounds(srcFloor);
         const offsetX = floor.nodes.length > 0 ? curBounds.maxX - srcBounds.minX + 1.5 : 0;
@@ -662,7 +692,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         }
         recomputeRooms(floor);
       });
-      get().notify(`Merged ${src.name} into current floor`, 'success');
+      if (changed) get().notify(`Merged ${src.name} into current floor`, 'success');
     },
 
     importProjectJson: (project) => {
@@ -824,6 +854,10 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     setEyedropperSample: (eyedropperSample) => set({ eyedropperSample }),
     requestCamera: (cameraRequest) => set({ cameraRequest }),
     setModal: (modal, open) => {
+      if (modal === 'ai' && open && roleInActiveRoom() !== 'edit') {
+        get().notify('You can view this shared plan but not change it.', 'info');
+        return;
+      }
       const map = {
         underlay: 'showUnderlayModal',
         budget: 'showBudgetModal',
@@ -846,19 +880,19 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     },
     clearToast: () => set({ toast: null }),
 
-    setUnits: (units) => mutateActiveProject((draft) => { draft.units = units; }, false),
-    setBudgetTier: (budgetTier) => mutateActiveProject((draft) => { draft.budgetTier = budgetTier; }, false),
+    setUnits: (units) => mutateViewState((draft) => { draft.units = units; }),
+    setBudgetTier: (budgetTier) => mutateViewState((draft) => { draft.budgetTier = budgetTier; }),
     updateEnvironment: (patch) =>
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         Object.assign(draft.environment, patch);
-      }, false),
+      }),
 
     setActiveFloor: (floorId) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         if (draft.floors.some((f) => f.id === floorId)) {
           draft.activeFloorId = floorId;
         }
-      }, false);
+      });
       set({ selection: { kind: 'none', ids: [] } });
     },
 
@@ -947,7 +981,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const rad = (angleDeg * Math.PI) / 180;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
-      mutateActiveProject((_draft, floor) => {
+      const changed = mutateActiveProject((_draft, floor) => {
         const b = computeFloorBounds(floor);
         const cx = (b.minX + b.maxX) * 0.5;
         const cy = (b.minY + b.maxY) * 0.5;
@@ -974,7 +1008,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         }
         recomputeRooms(floor);
       });
-      get().notify(`Rotated floor plan by ${angleDeg}°`, 'info');
+      if (changed) get().notify(`Rotated floor plan by ${angleDeg}°`, 'info');
     },
 
     addWall: (start, end, opts) => {
@@ -1016,7 +1050,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
     stampRoom: (preset, cx, cy, width = 4.6, depth = 3.8) => {
       const verts = buildRoomShapeVertices(preset, cx, cy, width, depth);
-      mutateActiveProject((_draft, floor) => {
+      const changed = mutateActiveProject((_draft, floor) => {
         const nodes = verts.map((v) => getOrCreateNode(floor, v, 0.14));
         for (let i = 0; i < nodes.length; i++) {
           const a = nodes[i];
@@ -1043,11 +1077,11 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         }
         recomputeRooms(floor);
       });
-      get().notify('Added room to floor plan', 'success');
+      if (changed) get().notify('Added room to floor plan', 'success');
     },
 
     splitWall: (wallId, t) => {
-      mutateActiveProject((_draft, floor) => {
+      const changed = mutateActiveProject((_draft, floor) => {
         const idx = floor.walls.findIndex((w) => w.id === wallId);
         if (idx === -1) return;
         const w = floor.walls[idx];
@@ -1087,7 +1121,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         floor.walls.splice(idx, 1, wallA, wallB);
         recomputeRooms(floor);
       });
-      get().notify('Added corner vertex to wall', 'info');
+      if (changed) get().notify('Added corner vertex to wall', 'info');
     },
 
     moveNode: (nodeId, x, y, commitHistory = false) => {
@@ -1438,7 +1472,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         get().notify('Select two or more items with Shift click to group', 'info');
         return;
       }
-      mutateActiveProject((draft, floor) => {
+      const changed = mutateActiveProject((draft, floor) => {
         const gid = uid('grp');
         const idSet = new Set(sel.ids);
         draft.groups.push({ id: gid, name: `Group ${draft.groups.length + 1}`, itemIds: [...idSet] });
@@ -1446,13 +1480,13 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
           if (idSet.has(it.id)) it.groupId = gid;
         }
       });
-      get().notify(`Grouped ${sel.ids.length} items`, 'success');
+      if (changed) get().notify(`Grouped ${sel.ids.length} items`, 'success');
     },
 
     ungroupSelected: () => {
       const sel = get().selection;
       if (sel.kind !== 'item' || sel.ids.length === 0) return;
-      mutateActiveProject((draft, floor) => {
+      const changed = mutateActiveProject((draft, floor) => {
         const idSet = new Set(sel.ids);
         const groupIds = new Set<string>();
         for (const it of floor.items) {
@@ -1463,7 +1497,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
           if (it.groupId && groupIds.has(it.groupId)) it.groupId = undefined;
         }
       });
-      get().notify('Ungrouped selection', 'info');
+      if (changed) get().notify('Ungrouped selection', 'info');
     },
 
     toggleLockSelected: () => {
@@ -1514,26 +1548,26 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     },
 
     unhideAll: () => {
-      mutateActiveProject((_draft, floor) => {
+      const changed = mutateActiveProject((_draft, floor) => {
         floor.items.forEach((i) => { i.hidden = false; });
         floor.walls.forEach((w) => { w.hidden = false; });
         floor.stairs.forEach((s) => { s.hidden = false; });
       });
-      get().notify('All hidden objects restored to view', 'info');
+      if (changed) get().notify('All hidden objects restored to view', 'info');
     },
 
     addCustomTexture: (tex) => {
-      mutateActiveProject((draft) => {
+      const changed = mutateActiveProject((draft) => {
         draft.customTextures.push(tex);
       });
-      get().notify(`Added custom texture ${tex.name}`, 'success');
+      if (changed) get().notify(`Added custom texture ${tex.name}`, 'success');
     },
 
     addCustomModel: (model) => {
-      mutateActiveProject((draft) => {
+      const changed = mutateActiveProject((draft) => {
         draft.customModels.push(model);
       });
-      get().notify(`Imported 3D model ${model.name}`, 'success');
+      if (changed) get().notify(`Imported 3D model ${model.name}`, 'success');
     },
 
     applyMaterialRef: (targetKind, targetId, ref) => {
@@ -1561,58 +1595,58 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     },
 
     addCameraBookmark: (cam) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         draft.cameras.push({ ...cam, id: uid('cam') });
-      }, false);
+      });
       get().notify(`Saved viewpoint ${cam.name}`, 'success');
     },
 
     deleteCameraBookmark: (id) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         draft.cameras = draft.cameras.filter((c) => c.id !== id);
-      }, false);
+      });
     },
 
     addSnapshot: (snap) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         draft.snapshots.unshift({
           ...snap,
           id: uid('snap'),
           createdAt: new Date().toISOString(),
         });
-      }, false);
+      });
       get().notify(`Saved ${snap.name}`, 'success');
     },
 
     deleteSnapshot: (id) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         draft.snapshots = draft.snapshots.filter((s) => s.id !== id);
-      }, false);
+      });
     },
 
     addMoodboardCard: (card) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         const maxZ = draft.moodboard.reduce((m, c) => Math.max(m, c.zIndex), 0);
         draft.moodboard.push({ ...card, id: uid('mb'), zIndex: maxZ + 1 });
-      }, false);
+      });
     },
 
     updateMoodboardCard: (id, patch) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         const c = draft.moodboard.find((x) => x.id === id);
         if (c) Object.assign(c, patch);
-      }, false);
+      });
     },
 
     deleteMoodboardCard: (id) => {
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         draft.moodboard = draft.moodboard.filter((x) => x.id !== id);
-      }, false);
+      });
     },
 
     applyVectorizedWalls: (segments, replaceCurrent, sourceImageUrl, widthMeters = 11) => {
       if (segments.length === 0) return;
-      mutateActiveProject((draft, currentFloor) => {
+      const changed = mutateActiveProject((draft, currentFloor) => {
         let targetFloor = currentFloor;
         if (!replaceCurrent) {
           const nextIdx = draft.floors.length;
@@ -1681,7 +1715,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         }
         recomputeRooms(targetFloor);
       });
-      get().notify(`Converted blueprint into ${segments.length} editable 2D & 3D walls`, 'success');
+      if (changed) get().notify(`Converted blueprint into ${segments.length} editable 2D & 3D walls`, 'success');
     },
 
     applySmartFurnishToRoom: (roomId, newItems, floorMaterial, replaceExisting) => {
@@ -1710,7 +1744,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
     addCommentPin: (floorId, x, y, text) => {
       const trimmed = text.trim();
-      if (!trimmed) return null;
+      if (!trimmed || !canComment()) return null;
       const s = get();
       const pin: CommentPin = {
         id: uid('cmt'),
@@ -1724,19 +1758,19 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         replies: [],
         createdAt: new Date().toISOString(),
       };
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         if (!draft.comments) draft.comments = [];
         draft.comments.push(pin);
-      }, false);
+      });
       return pin;
     },
 
     replyCommentPin: (commentId, text) => {
       const trimmed = text.trim();
-      if (!trimmed) return null;
+      if (!trimmed || !canComment()) return null;
       const author = get().collabUserName || 'Designer';
       let updated: CommentPin | null = null;
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         const c = draft.comments?.find((x) => x.id === commentId);
         if (!c) return;
         c.replies.push({
@@ -1746,27 +1780,29 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
           createdAt: new Date().toISOString(),
         });
         updated = JSON.parse(JSON.stringify(c));
-      }, false);
+      });
       return updated;
     },
 
     toggleResolveComment: (commentId) => {
+      if (!canComment()) return null;
       let updated: CommentPin | null = null;
-      mutateActiveProject((draft) => {
+      mutateViewState((draft) => {
         const c = draft.comments?.find((x) => x.id === commentId);
         if (!c) return;
         c.resolved = !c.resolved;
         updated = JSON.parse(JSON.stringify(c));
-      }, false);
+      });
       return updated;
     },
 
     deleteCommentPin: (commentId) => {
-      mutateActiveProject((draft) => {
+      if (!canComment()) return;
+      mutateViewState((draft) => {
         if (draft.comments) {
           draft.comments = draft.comments.filter((c) => c.id !== commentId);
         }
-      }, false);
+      });
     },
 
     syncCommentsFromRemote: (projectId, comments) => {

@@ -2,7 +2,11 @@ import {
   registerProjectBroadcastHook,
   useFloorCraftStore,
 } from '../../core/store/useFloorCraftStore';
-import type { CollabRole, CommentPin, Project, Vec2 } from '../../core/schema/types';
+import type { CommentPin, Project, Vec2 } from '../../core/schema/types';
+import { ensureRoomToken, getRoomToken, projectUrl, rememberRoomToken } from './roomAccess';
+
+const INVALID_INVITE = 4401;
+const UNREACHABLE = 'Could not reach the collaboration server. Check that it is running and the address is right.';
 
 class CollabManager {
   private ws: WebSocket | null = null;
@@ -10,6 +14,7 @@ class CollabManager {
   private lastCursorSent = 0;
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressBroadcast = false;
+  private attempt = 0;
 
   constructor() {
     registerProjectBroadcastHook((project) => {
@@ -26,26 +31,39 @@ class CollabManager {
     });
   }
 
-  connect(serverUrl: string, roomId: string, name: string, role: CollabRole, color: string) {
+  async connect(serverUrl: string, roomId: string, name: string, color: string, inviteToken?: string) {
     this.disconnect();
     const store = useFloorCraftStore.getState();
     store.setCollabState({
       collabStatus: 'connecting',
       collabServerUrl: serverUrl,
       collabUserName: name,
-      collabRole: role,
       collabUserColor: color,
     });
 
+    const attempt = ++this.attempt;
+    let token: string;
+    try {
+      if (inviteToken) rememberRoomToken(serverUrl, roomId, inviteToken);
+      const isLocal = store.projects.some((p) => p.id === roomId);
+      const known = getRoomToken(serverUrl, roomId);
+      if (!known && !isLocal) throw new Error('This invite link is incomplete. Ask for a new one.');
+      token = known ?? (await ensureRoomToken(serverUrl, roomId));
+    } catch (err) {
+      if (attempt !== this.attempt) return;
+      this.disconnect();
+      store.notify(err instanceof TypeError ? UNREACHABLE : (err as Error).message, 'error');
+      return;
+    }
+    if (attempt !== this.attempt) return;
+
     const wsBase = serverUrl.replace(/^http/i, 'ws').replace(/\/$/, '');
-    const params = new URLSearchParams({ room: roomId, name, role, color });
-    const ws = new WebSocket(`${wsBase}/ws?${params.toString()}`);
+    const ws = new WebSocket(`${wsBase}/ws`);
     this.ws = ws;
     this.roomId = roomId;
 
     ws.onopen = () => {
-      useFloorCraftStore.getState().setCollabState({ collabStatus: 'connected' });
-      useFloorCraftStore.getState().notify(`Connected to live room (${role} access)`, 'success');
+      ws.send(JSON.stringify({ type: 'join', room: roomId, token, name, color }));
     };
 
     ws.onmessage = (ev) => {
@@ -54,6 +72,9 @@ class CollabManager {
         const st = useFloorCraftStore.getState();
         if (msg.type === 'welcome') {
           st.setCollabState({
+            collabStatus: 'connected',
+            collabRoomId: roomId,
+            collabRole: msg.role,
             collabClientId: msg.clientId,
             collabPeers: msg.peers || [],
           });
@@ -67,10 +88,11 @@ class CollabManager {
             this.disconnect();
             st.notify('This shared plan is not available. Ask the owner to connect and resend the link.', 'error');
             return;
-          } else if (role === 'edit' && ws.readyState === WebSocket.OPEN) {
+          } else if (msg.role === 'edit' && ws.readyState === WebSocket.OPEN) {
             // Seed server SQLite with the local project if the room is fresh & user can edit
             ws.send(JSON.stringify({ type: 'project_update', project: local }));
           }
+          st.notify(`Connected to live room (${msg.role} access)`, 'success');
           if (Array.isArray(msg.comments) && msg.comments.length > 0) {
             st.syncCommentsFromRemote(roomId, msg.comments);
           }
@@ -96,20 +118,22 @@ class CollabManager {
     };
 
     ws.onerror = () => {
-      useFloorCraftStore
-        .getState()
-        .notify(
-          'Could not reach collaboration server. Start `npm start` inside `server/` first.',
-          'error'
-        );
+      if (this.ws === ws) useFloorCraftStore.getState().notify(UNREACHABLE, 'error');
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       if (this.ws === ws) {
+        if (ev.code === INVALID_INVITE) {
+          useFloorCraftStore
+            .getState()
+            .notify('This invite link is not valid for the plan. Ask for a new one.', 'error');
+        }
         this.ws = null;
         this.roomId = null;
         useFloorCraftStore.getState().setCollabState({
           collabStatus: 'disconnected',
+          collabRoomId: null,
+          collabRole: 'edit',
           collabClientId: null,
           collabPeers: [],
         });
@@ -118,6 +142,7 @@ class CollabManager {
   }
 
   disconnect() {
+    this.attempt++;
     if (this.pushTimer) clearTimeout(this.pushTimer);
     if (this.ws) {
       const old = this.ws;
@@ -127,6 +152,8 @@ class CollabManager {
     }
     useFloorCraftStore.getState().setCollabState({
       collabStatus: 'disconnected',
+      collabRoomId: null,
+      collabRole: 'edit',
       collabClientId: null,
       collabPeers: [],
     });
@@ -153,10 +180,10 @@ class CollabManager {
 
   async saveProjectToServer(serverUrl: string, project: Project): Promise<boolean> {
     try {
-      const base = serverUrl.replace(/\/$/, '');
-      const res = await fetch(`${base}/api/projects/${encodeURIComponent(project.id)}`, {
+      const token = await ensureRoomToken(serverUrl, project.id);
+      const res = await fetch(projectUrl(serverUrl, project.id), {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ project }),
       });
       return res.ok;
@@ -167,8 +194,11 @@ class CollabManager {
 
   async loadProjectFromServer(serverUrl: string, projectId: string): Promise<Project | null> {
     try {
-      const base = serverUrl.replace(/\/$/, '');
-      const res = await fetch(`${base}/api/projects/${encodeURIComponent(projectId)}`);
+      const token = getRoomToken(serverUrl, projectId);
+      if (!token) return null;
+      const res = await fetch(projectUrl(serverUrl, projectId), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (!res.ok) return null;
       const data = await res.json();
       return data.project ?? null;

@@ -1,3 +1,4 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer } from 'ws';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 4175);
+const PORT = Number(process.env.PORT ?? 4175);
 const HOST = process.env.HOST || '127.0.0.1';
 const DB_PATH = process.env.FLOORCRAFT_DB || path.join(__dirname, 'floorcraft.sqlite');
 
@@ -30,7 +31,47 @@ db.exec(`
     replies TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS project_keys (
+    project_id TEXT PRIMARY KEY,
+    secret TEXT NOT NULL
+  );
 `);
+
+const JOIN_TIMEOUT_MS = 10_000;
+const ROLE_RANK = { view: 0, comment: 1, edit: 2, owner: 3 };
+
+function signRole(secret, role) {
+  return createHmac('sha256', secret).update(role).digest('base64url');
+}
+
+/** Registers a project once and returns the owner token, or null if it is already registered. */
+function claimProject(projectId) {
+  const secret = randomBytes(32).toString('hex');
+  const result = db
+    .prepare('INSERT OR IGNORE INTO project_keys (project_id, secret) VALUES (?, ?)')
+    .run(projectId, secret);
+  return result.changes === 1 ? `owner.${signRole(secret, 'owner')}` : null;
+}
+
+function createInvite(projectId, role) {
+  const { secret } = db.prepare('SELECT secret FROM project_keys WHERE project_id = ?').get(projectId);
+  return `${role}.${signRole(secret, role)}`;
+}
+
+/** Returns the role a token grants on a project, or null when the token is not valid for it. */
+function verifyToken(projectId, token) {
+  const [role, signature] = String(token ?? '').split('.');
+  if (!Object.hasOwn(ROLE_RANK, role) || !signature) return null;
+  const row = db.prepare('SELECT secret FROM project_keys WHERE project_id = ?').get(projectId);
+  if (!row) return null;
+  const expected = Buffer.from(signRole(row.secret, role));
+  const actual = Buffer.from(signature);
+  return expected.length === actual.length && timingSafeEqual(expected, actual) ? role : null;
+}
+
+function can(role, needed) {
+  return role !== null && ROLE_RANK[role] >= ROLE_RANK[needed];
+}
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -62,7 +103,7 @@ function sendJson(res, status, data) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   });
   res.end(JSON.stringify(data));
 }
@@ -85,6 +126,27 @@ function listComments(projectId) {
   }));
 }
 
+function saveComment(projectId, c, defaults) {
+  db.prepare(
+    `INSERT INTO comments (id, project_id, floor_id, x, y, author, color, text, resolved, replies, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET text = excluded.text, resolved = excluded.resolved, replies = excluded.replies
+     WHERE comments.project_id = excluded.project_id`
+  ).run(
+    String(c.id),
+    projectId,
+    String(c.floorId || ''),
+    Number(c.x || 0),
+    Number(c.y || 0),
+    String(c.author || defaults.author),
+    String(c.color || defaults.color),
+    String(c.text || ''),
+    c.resolved ? 1 : 0,
+    JSON.stringify(c.replies || []),
+    String(c.createdAt || new Date().toISOString())
+  );
+}
+
 function saveProject(id, project) {
   const now = new Date().toISOString();
   const name = String(project?.name || 'Untitled Project');
@@ -102,7 +164,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     });
     res.end();
     return;
@@ -117,14 +179,27 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'api' && parts[1] === 'projects') {
-      // GET /api/projects
-      if (req.method === 'GET' && parts.length === 2) {
-        const rows = db.prepare('SELECT id, name, updated_at FROM projects ORDER BY updated_at DESC').all();
-        return sendJson(res, 200, { projects: rows });
-      }
-
       const projectId = parts[2];
       if (!projectId) return sendJson(res, 400, { error: 'Missing project id' });
+
+      // POST /api/projects/:id/claim
+      if (req.method === 'POST' && parts[3] === 'claim') {
+        const token = claimProject(projectId);
+        if (!token) return sendJson(res, 403, { error: 'Project already has an owner' });
+        return sendJson(res, 201, { token });
+      }
+
+      const role = verifyToken(projectId, (req.headers.authorization ?? '').replace(/^Bearer /, ''));
+      if (!role) return sendJson(res, 401, { error: 'Invalid or missing project token' });
+      const forbidden = () => sendJson(res, 403, { error: `Not allowed with ${role} access` });
+
+      // POST /api/projects/:id/invites
+      if (req.method === 'POST' && parts[3] === 'invites') {
+        const { role: invited } = await readJsonBody(req);
+        if (!['view', 'comment', 'edit'].includes(invited)) return sendJson(res, 400, { error: 'Unknown role' });
+        if (!can(role, 'edit')) return forbidden();
+        return sendJson(res, 201, { token: createInvite(projectId, invited) });
+      }
 
       // GET /api/projects/:id
       if (req.method === 'GET' && parts.length === 3) {
@@ -135,6 +210,7 @@ const server = http.createServer(async (req, res) => {
 
       // PUT /api/projects/:id
       if (req.method === 'PUT' && parts.length === 3) {
+        if (!can(role, 'edit')) return forbidden();
         const body = await readJsonBody(req);
         const updatedAt = saveProject(projectId, body.project || body);
         return sendJson(res, 200, { ok: true, id: projectId, updatedAt });
@@ -142,6 +218,7 @@ const server = http.createServer(async (req, res) => {
 
       // DELETE /api/projects/:id
       if (req.method === 'DELETE' && parts.length === 3) {
+        if (!can(role, 'owner')) return forbidden();
         db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
         db.prepare('DELETE FROM comments WHERE project_id = ?').run(projectId);
         return sendJson(res, 200, { ok: true });
@@ -154,25 +231,10 @@ const server = http.createServer(async (req, res) => {
 
       // POST /api/projects/:id/comments
       if (req.method === 'POST' && parts[3] === 'comments') {
+        if (!can(role, 'comment')) return forbidden();
         const body = await readJsonBody(req);
         const id = body.id || `cmt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        const createdAt = body.createdAt || new Date().toISOString();
-        db.prepare(
-          `INSERT OR REPLACE INTO comments (id, project_id, floor_id, x, y, author, color, text, resolved, replies, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).run(
-          id,
-          projectId,
-          String(body.floorId || ''),
-          Number(body.x || 0),
-          Number(body.y || 0),
-          String(body.author || 'Designer'),
-          String(body.color || '#20bd57'),
-          String(body.text || ''),
-          body.resolved ? 1 : 0,
-          JSON.stringify(body.replies || []),
-          createdAt
-        );
+        saveComment(projectId, { ...body, id }, { author: 'Designer', color: '#20bd57' });
         broadcast(projectId, null, { type: 'comments_sync', comments: listComments(projectId) });
         return sendJson(res, 201, { ok: true, id });
       }
@@ -212,13 +274,35 @@ function broadcast(roomId, excludeClientId, payload) {
   }
 }
 
-wss.on('connection', (ws, req) => {
-  const url = new URL(req.url || '/ws', `http://${req.headers.host || '127.0.0.1'}`);
-  const roomId = url.searchParams.get('room') || 'default';
-  const name = (url.searchParams.get('name') || 'Collaborator').slice(0, 40);
-  const roleParam = url.searchParams.get('role');
-  const role = roleParam === 'view' || roleParam === 'comment' ? roleParam : 'edit';
-  const color = url.searchParams.get('color') || '#20bd57';
+wss.on('connection', (ws) => {
+  const joinTimer = setTimeout(() => ws.close(4408, 'Join timed out'), JOIN_TIMEOUT_MS);
+  ws.on('close', () => clearTimeout(joinTimer));
+  ws.on('error', () => ws.terminate());
+
+  // The token travels in the first frame so it never appears in a URL or access log.
+  ws.once('message', (raw) => {
+    clearTimeout(joinTimer);
+    let msg;
+    try {
+      msg = JSON.parse(String(raw));
+    } catch {
+      msg = null;
+    }
+    const roomId = String(msg?.room ?? '');
+    const role = msg?.type === 'join' ? verifyToken(roomId, msg.token) : null;
+    if (!role) {
+      ws.close(4401, 'Invalid invite');
+      return;
+    }
+    joinRoom(ws, roomId, role, {
+      name: String(msg.name || 'Collaborator').slice(0, 40),
+      color: String(msg.color || '#20bd57'),
+    });
+  });
+});
+
+function joinRoom(ws, roomId, grantedRole, { name, color }) {
+  const role = grantedRole === 'owner' ? 'edit' : grantedRole;
   const clientId = `peer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
   const room = getRoom(roomId);
@@ -231,6 +315,7 @@ wss.on('connection', (ws, req) => {
     JSON.stringify({
       type: 'welcome',
       clientId,
+      role,
       roomId,
       peers: presenceList(roomId),
       comments: listComments(roomId),
@@ -253,7 +338,7 @@ wss.on('connection', (ws, req) => {
           viewMode: meta.viewMode,
         });
       } else if (msg.type === 'project_update') {
-        if (role !== 'edit') return;
+        if (!can(role, 'edit')) return;
         if (msg.project) {
           saveProject(roomId, msg.project);
           broadcast(roomId, clientId, {
@@ -264,29 +349,13 @@ wss.on('connection', (ws, req) => {
           });
         }
       } else if (msg.type === 'comment_upsert') {
-        if (role === 'view') return;
+        if (!can(role, 'comment')) return;
         const c = msg.comment;
         if (!c || !c.id) return;
-        db.prepare(
-          `INSERT INTO comments (id, project_id, floor_id, x, y, author, color, text, resolved, replies, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET text = excluded.text, resolved = excluded.resolved, replies = excluded.replies`
-        ).run(
-          c.id,
-          roomId,
-          String(c.floorId || ''),
-          Number(c.x || 0),
-          Number(c.y || 0),
-          String(c.author || name),
-          String(c.color || color),
-          String(c.text || ''),
-          c.resolved ? 1 : 0,
-          JSON.stringify(c.replies || []),
-          c.createdAt || new Date().toISOString()
-        );
+        saveComment(roomId, c, { author: name, color });
         broadcast(roomId, null, { type: 'comments_sync', comments: listComments(roomId) });
       } else if (msg.type === 'comment_delete') {
-        if (role === 'view') return;
+        if (!can(role, 'comment')) return;
         db.prepare('DELETE FROM comments WHERE id = ? AND project_id = ?').run(msg.commentId, roomId);
         broadcast(roomId, null, { type: 'comments_sync', comments: listComments(roomId) });
       }
@@ -303,8 +372,8 @@ wss.on('connection', (ws, req) => {
       broadcast(roomId, null, { type: 'presence', peers: presenceList(roomId) });
     }
   });
-});
+}
 
 server.listen(PORT, HOST, () => {
-  console.log(`FloorCraft Collaboration Server listening on http://${HOST}:${PORT} (SQLite: ${DB_PATH})`);
+  console.log(`FloorCraft Collaboration Server listening on http://${HOST}:${server.address().port} (SQLite: ${DB_PATH})`);
 });

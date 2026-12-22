@@ -15,6 +15,7 @@ import {
 import { useFloorCraftStore } from '../../core/store/useFloorCraftStore';
 import type { CollabRole } from '../../core/schema/types';
 import { collabManager } from './collabManager';
+import { createInviteLink } from './roomAccess';
 
 const PEER_COLORS = ['#20bd57', '#2563eb', '#9333ea', '#ea580c', '#e11d48', '#0891b2'];
 
@@ -26,7 +27,6 @@ export const CollabModal: React.FC = () => {
   const collabServerUrl = useFloorCraftStore((s) => s.collabServerUrl);
   const collabUserName = useFloorCraftStore((s) => s.collabUserName);
   const collabUserColor = useFloorCraftStore((s) => s.collabUserColor);
-  const collabRole = useFloorCraftStore((s) => s.collabRole);
   const collabPeers = useFloorCraftStore((s) => s.collabPeers);
 
   const {
@@ -44,7 +44,8 @@ export const CollabModal: React.FC = () => {
 
   const [serverInput, setServerInput] = useState(collabServerUrl);
   const [nameInput, setNameInput] = useState(collabUserName);
-  const [roleInput, setRoleInput] = useState<CollabRole>(collabRole);
+  const [inviteRole, setInviteRole] = useState<CollabRole>('view');
+  const [inviteLink, setInviteLink] = useState('');
   const [colorInput, setColorInput] = useState(collabUserColor);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [quickComment, setQuickComment] = useState('');
@@ -52,25 +53,32 @@ export const CollabModal: React.FC = () => {
   if (!open || !project || !floor) return null;
 
   const comments = project.comments ?? [];
-  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(
-    project.id
-  )}&role=${roleInput}&server=${encodeURIComponent(serverInput)}`;
-
   const handleConnectToggle = () => {
     if (collabStatus === 'connected' || collabStatus === 'connecting') {
       collabManager.disconnect();
       notify('Disconnected from collaboration room', 'info');
     } else {
-      collabManager.connect(serverInput, project.id, nameInput || 'Designer', roleInput, colorInput);
+      void collabManager.connect(serverInput, project.id, nameInput || 'Designer', colorInput);
     }
   };
 
   const handleCopyShare = async () => {
+    let link: string;
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      link = await createInviteLink(serverInput, project.id, inviteRole);
+    } catch (err) {
+      notify(
+        err instanceof TypeError ? `Could not reach the collaboration server at ${serverInput}.` : (err as Error).message,
+        'error'
+      );
+      return;
+    }
+    setInviteLink(link);
+    try {
+      await navigator.clipboard.writeText(link);
       notify('Copied invite link to clipboard', 'success');
     } catch {
-      notify('Copy failed. Highlight and copy the URL manually.', 'error');
+      notify('Your invite link is ready. Select it and copy it manually.', 'info');
     }
   };
 
@@ -169,29 +177,15 @@ export const CollabModal: React.FC = () => {
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-[#4b5563]">Your name</span>
-                  <input
-                    type="text"
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    className="w-full rounded-lg border border-[#d5dae0] bg-white px-2.5 py-1.5 text-xs"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-[#4b5563]">Permission role</span>
-                  <select
-                    value={roleInput}
-                    onChange={(e) => setRoleInput(e.target.value as CollabRole)}
-                    className="w-full rounded-lg border border-[#d5dae0] bg-white px-2.5 py-1.5 text-xs"
-                  >
-                    <option value="edit">Can edit</option>
-                    <option value="comment">Can comment</option>
-                    <option value="view">View only</option>
-                  </select>
-                </label>
-              </div>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-[#4b5563]">Your name</span>
+                <input
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  className="w-full rounded-lg border border-[#d5dae0] bg-white px-2.5 py-1.5 text-xs"
+                />
+              </label>
 
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-[#4b5563]">Cursor badge color</span>
@@ -227,12 +221,32 @@ export const CollabModal: React.FC = () => {
 
             {/* Invite Link & Cloud SQLite Persistence */}
             <div className="rounded-2xl border border-[#e2e5e9] bg-white p-4 space-y-3">
-              <div className="text-xs font-bold text-[#111315]">Share Invite Link</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#111315]">Share Invite Link</span>
+                <label className="flex items-center gap-1.5 text-xs text-[#4b5563]">
+                  People with the link
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => {
+                      setInviteRole(e.target.value as CollabRole);
+                      setInviteLink('');
+                    }}
+                    className="rounded-lg border border-[#d5dae0] bg-white px-2 py-1 text-xs"
+                  >
+                    <option value="view">can view</option>
+                    <option value="comment">can comment</option>
+                    <option value="edit">can edit</option>
+                  </select>
+                </label>
+              </div>
               <div className="flex gap-1.5">
                 <input
                   type="text"
                   readOnly
-                  value={shareUrl}
+                  value={inviteLink}
+                  placeholder="Copy to create a link"
+                  aria-label="Invite link"
+                  onFocus={(e) => e.target.select()}
                   className="fc-mono flex-1 rounded-lg border border-[#e2e5e9] bg-[#f8f9fb] px-2.5 py-1.5 text-[11px] text-[#4b5563]"
                 />
                 <button

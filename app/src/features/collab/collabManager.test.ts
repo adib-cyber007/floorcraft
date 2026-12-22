@@ -9,6 +9,7 @@ class FakeSocket {
   readyState = 1;
   sent: Array<Record<string, unknown>> = [];
   onmessage: ((ev: { data: string }) => void) | null = null;
+  onclose: ((ev: { code: number }) => void) | null = null;
   constructor() {
     FakeSocket.last = this;
   }
@@ -25,16 +26,28 @@ const store = () => useFloorCraftStore.getState();
 const mine = createStudioProject('space_mine');
 const hosted = { ...createApartmentProject('space_host'), name: 'Host Plan' };
 
-const join = (role: 'edit' | 'view' = 'edit', room = hosted.id) => {
-  collabManager.connect('http://localhost:4175', room, 'Guest', role, '#2563eb');
+const join = async () => {
+  await collabManager.connect('http://localhost:4175', hosted.id, 'Guest', '#2563eb', 'edit.token');
   return FakeSocket.last;
 };
-const welcome = (project: unknown) => ({ type: 'welcome', clientId: 'c1', peers: [], comments: [], project });
+const welcome = (project: unknown, role = 'edit') => ({
+  type: 'welcome',
+  clientId: 'c1',
+  role,
+  peers: [],
+  comments: [],
+  project,
+});
 
 describe('live rooms', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', FakeSocket);
+    const tokens = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => tokens.get(k) ?? null,
+      setItem: (k: string, v: string) => tokens.set(k, v),
+    });
     useFloorCraftStore.setState({
       projects: [mine],
       spaces: [{ id: 'space_mine', name: 'Mine', description: '', color: '#000', createdAt: '' }],
@@ -48,16 +61,16 @@ describe('live rooms', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens an invited plan as a separate project and keeps the guest project intact', () => {
-    join('view').receive(welcome(hosted));
+  it('opens an invited plan as a separate project and keeps the guest project intact', async () => {
+    (await join()).receive(welcome(hosted, 'view'));
     expect(store().projects.map((p) => p.name)).toEqual(['Host Plan', mine.name]);
     expect(store().projects[1]).toBe(mine);
     expect(store().activeProjectId).toBe(hosted.id);
     expect(store().getActiveProject()?.spaceId).toBe('space_mine');
   });
 
-  it('changes nothing when the shared plan does not exist', () => {
-    const ws = join();
+  it('changes nothing when the shared plan does not exist', async () => {
+    const ws = await join();
     ws.receive(welcome(null));
     expect(store().projects).toEqual([mine]);
     expect(ws.sent).toEqual([]);
@@ -65,8 +78,8 @@ describe('live rooms', () => {
     expect(store().toast?.tone).toBe('error');
   });
 
-  it('syncs only the room project after the user switches to another one', () => {
-    const ws = join();
+  it('syncs only the room project after the user switches to another one', async () => {
+    const ws = await join();
     ws.receive(welcome(hosted));
     store().openProject(mine.id);
 
@@ -81,5 +94,37 @@ describe('live rooms', () => {
     store().addCatalogItem('sofa-3seat', 0, 0);
     vi.advanceTimersByTime(500);
     expect(ws.sent.map((m) => m.type)).toEqual(['project_update']);
+  });
+
+  it('lets viewers look around but not edit or comment', async () => {
+    (await join()).receive(welcome(hosted, 'view'));
+    const floor = store().getActiveFloor()!;
+    expect(store().addCatalogItem('sofa-3seat', 0, 0)).toBeNull();
+    store().moveNode(floor.nodes[0].id, 99, 99);
+    expect(store().addCommentPin(floor.id, 0, 0, 'Hi')).toBeNull();
+    store().stampRoom('rectangle', 0, 0);
+    expect(store().toast?.message).toContain('not change it');
+    expect(store().getActiveFloor()).toBe(floor);
+
+    store().updateEnvironment({ skyPreset: 'evening' });
+    expect(store().getActiveProject()?.environment.skyPreset).toBe('evening');
+
+    store().openProject(mine.id);
+    expect(store().addCatalogItem('sofa-3seat', 0, 0)).not.toBeNull();
+  });
+
+  it('explains when an invite is rejected', async () => {
+    const ws = await join();
+    ws.onclose?.({ code: 4401 });
+    expect(store().collabStatus).toBe('disconnected');
+    expect(store().toast?.message).toContain('not valid');
+    expect(store().projects).toEqual([mine]);
+  });
+
+  it('does not open a plan from a link without an invite', async () => {
+    const before = FakeSocket.last;
+    await collabManager.connect('http://localhost:4175', 'unknown-room', 'Guest', '#2563eb');
+    expect(FakeSocket.last).toBe(before);
+    expect(store().toast?.tone).toBe('error');
   });
 });
