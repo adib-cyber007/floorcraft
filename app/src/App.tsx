@@ -7,6 +7,7 @@ import { LandingPage } from './features/portal/LandingPage';
 import { WorkspaceDashboard } from './features/workspace/WorkspaceDashboard';
 import { StudioShell } from './ui/StudioShell';
 import { ToastBanner } from './ui/ToastBanner';
+import { useSaveOnClose } from './core/store/useSaveOnClose';
 
 export const App: React.FC = () => {
   const hydrated = useFloorCraftStore((s) => s.hydrated);
@@ -24,6 +25,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     void initWorkspace();
   }, [initWorkspace]);
+
+  useSaveOnClose();
 
   useEffect(() => {
     if (!hydrated || deepLinkApplied.current || projects.length === 0) return;

@@ -12,7 +12,56 @@ export interface WorkspaceBundle {
   projects: Project[];
 }
 
+export type SaveStatus = 'saved' | 'saving' | 'error';
+
+let pendingWrites = 0;
+const failedProjects = new Map<string, Project>();
+let statusListener: ((status: SaveStatus) => void) | null = null;
+
+export function onSaveStatusChange(listener: ((status: SaveStatus) => void) | null) {
+  statusListener = listener;
+}
+
+function reportStatus() {
+  if (failedProjects.size > 0) statusListener?.('error');
+  else statusListener?.(pendingWrites > 0 ? 'saving' : 'saved');
+}
+
+async function trackWrite(project: Project, write: () => Promise<void>): Promise<boolean> {
+  pendingWrites++;
+  // A newer write replaces the failed copy, so Retry cannot bring back older content.
+  failedProjects.delete(project.id);
+  reportStatus();
+  let ok = true;
+  try {
+    await write();
+  } catch {
+    ok = false;
+    failedProjects.set(project.id, project);
+  }
+  pendingWrites--;
+  reportStatus();
+  return ok;
+}
+
+export async function retryFailedSaves(): Promise<void> {
+  await Promise.all([...failedProjects.values()].map(saveProjectToDb));
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+// The connection stays open so a save issued while the page closes can start immediately.
 function openDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = connect();
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
+  return dbPromise;
+}
+
+function connect(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB unavailable'));
@@ -28,7 +77,17 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_META, { keyPath: 'key' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
   });
 }
@@ -58,7 +117,6 @@ export async function loadWorkspace(): Promise<WorkspaceBundle | null> {
       }),
     ]);
 
-    db.close();
     if (!spacesRec && projects.length === 0) return null;
     return {
       spaces: spacesRec?.value ?? [],
@@ -75,22 +133,37 @@ export async function loadWorkspace(): Promise<WorkspaceBundle | null> {
   }
 }
 
-export async function saveProjectToDb(project: Project): Promise<void> {
-  try {
-    const db = await openDb();
+function saveProjectToFallback(project: Project) {
+  const raw = localStorage.getItem(LS_FALLBACK_KEY);
+  const bundle: WorkspaceBundle = raw ? JSON.parse(raw) : { spaces: [], folders: [], projects: [] };
+  const others = bundle.projects.filter((p) => p.id !== project.id);
+  localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify({ ...bundle, projects: [project, ...others] }));
+}
+
+export function saveProjectToDb(project: Project): Promise<boolean> {
+  return trackWrite(project, async () => {
+    let db: IDBDatabase;
+    try {
+      db = await openDb();
+    } catch {
+      saveProjectToFallback(project);
+      return;
+    }
     const tx = db.transaction(STORE_PROJECTS, 'readwrite');
     tx.objectStore(STORE_PROJECTS).put(project);
-    await new Promise<void>((res, rej) => {
+    const done = new Promise<void>((res, rej) => {
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
     });
-    db.close();
-  } catch {
-    // Fallback handled by saveWorkspaceMeta
-  }
+    tx.commit?.();
+    await done;
+  });
 }
 
 export async function deleteProjectFromDb(projectId: string): Promise<void> {
+  failedProjects.delete(projectId);
+  reportStatus();
   try {
     const db = await openDb();
     const tx = db.transaction(STORE_PROJECTS, 'readwrite');
@@ -99,7 +172,6 @@ export async function deleteProjectFromDb(projectId: string): Promise<void> {
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
     });
-    db.close();
   } catch {
     // ignore
   }
@@ -116,7 +188,6 @@ export async function saveWorkspaceMeta(spaces: Space[], folders: Folder[], proj
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
     });
-    db.close();
   } catch {
     if (projects) {
       try {
