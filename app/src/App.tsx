@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { flushPendingSave, useFloorCraftStore } from './core/store/useFloorCraftStore';
+import { useFloorCraftStore } from './core/store/useFloorCraftStore';
 import type { AppScreen, CollabRole, ViewMode } from './core/schema/types';
 import { collabManager } from './features/collab/collabManager';
 import { GalleryView } from './features/portal/GalleryView';
@@ -7,6 +7,7 @@ import { LandingPage } from './features/portal/LandingPage';
 import { WorkspaceDashboard } from './features/workspace/WorkspaceDashboard';
 import { StudioShell } from './ui/StudioShell';
 import { ToastBanner } from './ui/ToastBanner';
+import { useSaveOnClose } from './core/store/useSaveOnClose';
 
 export const App: React.FC = () => {
   const hydrated = useFloorCraftStore((s) => s.hydrated);
@@ -25,23 +26,7 @@ export const App: React.FC = () => {
     void initWorkspace();
   }, [initWorkspace]);
 
-  useEffect(() => {
-    const flush = () => void flushPendingSave();
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flush();
-    };
-    const warnIfUnsaved = (e: BeforeUnloadEvent) => {
-      if (useFloorCraftStore.getState().saveStatus === 'error') e.preventDefault();
-    };
-    window.addEventListener('pagehide', flush);
-    window.addEventListener('beforeunload', warnIfUnsaved);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('pagehide', flush);
-      window.removeEventListener('beforeunload', warnIfUnsaved);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
+  useSaveOnClose();
 
   useEffect(() => {
     if (!hydrated || deepLinkApplied.current || projects.length === 0) return;
