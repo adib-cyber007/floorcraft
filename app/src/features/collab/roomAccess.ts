@@ -29,10 +29,22 @@ export function rememberRoomToken(serverUrl: string, projectId: string, token: s
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...tokens, [key]: token }));
 }
 
+// The server issues the owner token only once, so it must not be requested unless it can be kept.
+function assertTokenCanBeSaved() {
+  const probe = `${STORAGE_KEY}_probe`;
+  try {
+    localStorage.setItem(probe, 'x'.repeat(500));
+    localStorage.removeItem(probe);
+  } catch {
+    throw new Error('This browser cannot store access to the plan. Free up or allow site storage, then try again.');
+  }
+}
+
 /** Returns this browser's token for a project, registering the project on first use. */
 export async function ensureRoomToken(serverUrl: string, projectId: string): Promise<string> {
   const known = getRoomToken(serverUrl, projectId);
   if (known) return known;
+  assertTokenCanBeSaved();
   const res = await fetch(`${projectUrl(serverUrl, projectId)}/claim`, { method: 'POST' });
   if (res.status === 403) throw new Error('This plan belongs to someone else. Ask them for an invite link.');
   if (!res.ok) throw new Error('The collaboration server could not register this plan.');
