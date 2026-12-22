@@ -2,11 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import { useFloorCraftStore } from './core/store/useFloorCraftStore';
 import type { AppScreen, CollabRole, ViewMode } from './core/schema/types';
 import { collabManager } from './features/collab/collabManager';
-import { GalleryView } from './features/portal/GalleryView';
-import { LandingPage } from './features/portal/LandingPage';
 import { WorkspaceDashboard } from './features/workspace/WorkspaceDashboard';
-import { StudioShell } from './ui/StudioShell';
+import { lazyView } from './ui/lazyView';
 import { ToastBanner } from './ui/ToastBanner';
+
+const GalleryView = lazyView(() => import('./features/portal/GalleryView').then((m) => m.GalleryView));
+const LandingPage = lazyView(() => import('./features/portal/LandingPage').then((m) => m.LandingPage));
+const StudioShell = lazyView(() => import('./ui/StudioShell').then((m) => m.StudioShell));
 
 export const App: React.FC = () => {
   const hydrated = useFloorCraftStore((s) => s.hydrated);

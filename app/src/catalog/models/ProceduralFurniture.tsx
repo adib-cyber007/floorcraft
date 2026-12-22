@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { getThreeMaterial } from '../materials';
+import { getThreeMaterial } from '../threeMaterials';
 import { getCatalogItem } from '../registry';
 import type { CustomTexture, PlacedItem } from '../../core/schema/types';
 

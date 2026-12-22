@@ -27,22 +27,51 @@ import {
 } from '@phosphor-icons/react';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 import { Canvas2D } from '../editor2d/Canvas2D';
-import { Scene3D } from '../editor3d/Scene3D';
-import { AiStudioModal } from '../features/ai-tools/AiStudioModal';
 import { CatalogDrawer } from '../features/catalog-drawer/CatalogDrawer';
-import { CollabModal } from '../features/collab/CollabModal';
-import { ExportModal } from '../features/exports/ExportModal';
-import { RenderStudioModal } from '../features/exports/RenderStudioModal';
-import {
-  BlueprintUnderlayModal,
-  ImportModelModal,
-  ShortcutsModal,
-  TrashDrawerModal,
-} from '../features/exports/UtilityModals';
-import { BudgetModal } from '../features/inspector/BudgetModal';
 import { InspectorPanel } from '../features/inspector/InspectorPanel';
-import { MoodboardView } from '../features/moodboard/MoodboardView';
 import type { ToolId, ViewMode } from '../core/schema/types';
+import { lazyModal, lazyView } from './lazyView';
+
+const Scene3D = lazyView(() => import('../editor3d/Scene3D').then((m) => m.Scene3D));
+const MoodboardView = lazyView(() =>
+  import('../features/moodboard/MoodboardView').then((m) => m.MoodboardView)
+);
+const AiStudioModal = lazyModal(
+  (s) => s.showAiModal,
+  () => import('../features/ai-tools/AiStudioModal').then((m) => m.AiStudioModal)
+);
+const CollabModal = lazyModal(
+  (s) => s.showCollabModal,
+  () => import('../features/collab/CollabModal').then((m) => m.CollabModal)
+);
+const BudgetModal = lazyModal(
+  (s) => s.showBudgetModal,
+  () => import('../features/inspector/BudgetModal').then((m) => m.BudgetModal)
+);
+const RenderStudioModal = lazyModal(
+  (s) => s.showRenderModal,
+  () => import('../features/exports/RenderStudioModal').then((m) => m.RenderStudioModal)
+);
+const ExportModal = lazyModal(
+  (s) => s.showExportModal,
+  () => import('../features/exports/ExportModal').then((m) => m.ExportModal)
+);
+const ImportModelModal = lazyModal(
+  (s) => s.showImportModelModal,
+  () => import('../features/exports/UtilityModals').then((m) => m.ImportModelModal)
+);
+const BlueprintUnderlayModal = lazyModal(
+  (s) => s.showUnderlayModal,
+  () => import('../features/exports/UtilityModals').then((m) => m.BlueprintUnderlayModal)
+);
+const TrashDrawerModal = lazyModal(
+  (s) => s.showTrashDrawer,
+  () => import('../features/exports/UtilityModals').then((m) => m.TrashDrawerModal)
+);
+const ShortcutsModal = lazyModal(
+  (s) => s.showShortcutsModal,
+  () => import('../features/exports/UtilityModals').then((m) => m.ShortcutsModal)
+);
 
 export const StudioShell: React.FC = () => {
   const project = useFloorCraftStore((s) => s.getActiveProject());
