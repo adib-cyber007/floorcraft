@@ -167,11 +167,14 @@ function saveProject(id, project) {
 
 const ASSET_REF = /"asset:([0-9a-f]{32})"/g;
 
-/** Large files are stored once per project, and its payload refers to them as "asset:<id>". */
+/**
+ * Large files are stored once per project, and its payload refers to them as "asset:<id>".
+ * Returns whether the file is new, because a stored one never changes.
+ */
 function saveAsset(projectId, id, data) {
   if (!/^[0-9a-f]{32}$/.test(id) || typeof data !== 'string' || !data.startsWith('data:')) return false;
-  db.prepare('INSERT OR IGNORE INTO assets (project_id, id, data) VALUES (?, ?, ?)').run(projectId, id, data);
-  return true;
+  const insert = db.prepare('INSERT OR IGNORE INTO assets (project_id, id, data) VALUES (?, ?, ?)');
+  return insert.run(projectId, id, data).changes === 1;
 }
 
 function referencedAssets(projectId, payload) {
@@ -347,10 +350,9 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
 
   // Send initial room state (persisted project if present + peers + comments)
   const existingRow = db.prepare('SELECT payload FROM projects WHERE id = ?').get(roomId);
-  if (existingRow) {
-    for (const asset of referencedAssets(roomId, existingRow.payload)) {
-      ws.send(JSON.stringify({ type: 'asset', ...asset }));
-    }
+  // Includes files the plan no longer uses, because another editor can still undo back to them.
+  for (const asset of db.prepare('SELECT id, data FROM assets WHERE project_id = ?').iterate(roomId)) {
+    ws.send(JSON.stringify({ type: 'asset', ...asset }));
   }
   ws.send(
     JSON.stringify({

@@ -146,11 +146,18 @@ test('large files are stored once, delivered before the plan, and removed when u
   assert.deepEqual((await late.until('welcome')).slice(0, 2).map((m) => m.type), ['asset', 'welcome']);
   assert.equal((await api('GET', '/files', owner)).body.project.snapshots[0].dataUrl, data);
 
+  editor.send({ type: 'asset', id, data: `${data}BBBB` });
   editor.send({ type: 'project_update', project: { name: 'Plan' } });
   while (!(await viewer.until('project_sync')).some((m) => m.type === 'project_sync' && !m.project.snapshots)) {
     await once(viewer.ws, 'message');
   }
-  for (const { ws } of [viewer, editor, late]) {
+  const received = (await viewer.until('asset')).filter((m) => m.type === 'asset');
+  assert.deepEqual(received.map((m) => m.data), [data]);
+
+  const afterRemoval = await inbox(owner);
+  assert.equal((await afterRemoval.until('welcome'))[0].id, id);
+
+  for (const { ws } of [viewer, editor, late, afterRemoval]) {
     ws.close();
     await once(ws, 'close');
   }
