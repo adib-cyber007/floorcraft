@@ -284,10 +284,16 @@ function schedulePersistProject(project: Project) {
   }, 250);
 }
 
-// Comments, saved views, renders and moodboard cards are not undo steps, so undo must not drop them.
+// These fields change without creating undo steps, so undo must not roll them back.
 function restoreFromHistory(target: Project, current: Project): Project {
   return {
     ...target,
+    name: current.name,
+    spaceId: current.spaceId,
+    folderId: current.folderId,
+    units: current.units,
+    budgetTier: current.budgetTier,
+    environment: current.environment,
     comments: current.comments,
     cameras: current.cameras,
     snapshots: current.snapshots,

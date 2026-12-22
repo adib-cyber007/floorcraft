@@ -30,7 +30,7 @@ describe('undo and redo', () => {
     expect(sent.map(itemCount)).toEqual([start + 1, start, start + 1]);
   });
 
-  it('keeps comments and saved views added after the undone edit', () => {
+  it('keeps comments, saved views and settings changed after the undone edit', () => {
     store().addCatalogItem('sofa-3seat', 0, 0);
     const floorId = store().getActiveFloor()!.id;
     store().addCommentPin(floorId, 1, 1, 'Move this wall?');
@@ -42,7 +42,10 @@ describe('undo and redo', () => {
       fov: 48,
       mode: 'orbit',
     });
+    store().setUnits('imperial');
+    store().updateEnvironment({ skyPreset: 'evening' });
     store().undo();
+    expect(store().getActiveProject()).toMatchObject({ units: 'imperial', environment: { skyPreset: 'evening' } });
     expect(store().getActiveProject()!.comments?.map((c) => c.text)).toContain('Move this wall?');
     expect(store().getActiveProject()!.cameras).toHaveLength(cameras + 1);
   });
