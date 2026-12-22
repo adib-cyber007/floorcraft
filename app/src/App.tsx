@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useFloorCraftStore } from './core/store/useFloorCraftStore';
-import type { AppScreen, CollabRole, ViewMode } from './core/schema/types';
+import type { AppScreen, ViewMode } from './core/schema/types';
 import { collabManager } from './features/collab/collabManager';
 import { GalleryView } from './features/portal/GalleryView';
 import { LandingPage } from './features/portal/LandingPage';
@@ -26,6 +26,15 @@ export const App: React.FC = () => {
   }, [initWorkspace]);
 
   useEffect(() => {
+    // Browsers do not reload when only the hash changes, such as when a guest pastes a new invite.
+    const onHashChange = () => {
+      if (new URLSearchParams(window.location.hash.slice(1)).has('invite')) window.location.reload();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
     if (!hydrated || deepLinkApplied.current || projects.length === 0) return;
     deepLinkApplied.current = true;
     const params = new URLSearchParams(window.location.search);
@@ -34,12 +43,12 @@ export const App: React.FC = () => {
     const view = params.get('view') as ViewMode | null;
     const modal = params.get('modal');
     const room = params.get('room');
-    const role = (params.get('role') as CollabRole | null) || 'edit';
     const server = params.get('server') || 'http://127.0.0.1:4175';
 
     if (room) {
       if (projects.some((p) => p.id === room)) openProject(room);
-      collabManager.connect(server, room, 'Guest Collaborator', role, '#2563eb');
+      const invite = new URLSearchParams(window.location.hash.slice(1)).get('invite') ?? undefined;
+      void collabManager.connect(server, room, 'Guest Collaborator', '#2563eb', invite);
       return;
     }
 

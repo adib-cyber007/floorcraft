@@ -11,6 +11,7 @@
 ## Collaboration & SQLite Server (run inside `server/`)
 - Install dependencies: `npm install`
 - Start REST + WebSocket server (default `http://127.0.0.1:4175`): `npm start`
+- Server tests: `npm test`
 
 ## Craft Anything Verification (run from workspace root)
 - Persistent Clean-Room MCP driver: `python tools/study_mcp.py <batch.json>`

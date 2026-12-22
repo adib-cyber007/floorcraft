@@ -1492,7 +1492,8 @@ export const Canvas2D: React.FC = () => {
               e.preventDefault();
               if (commentDraft.trim()) {
                 const pin = addCommentPin(floor.id, pendingCommentPt.x, pendingCommentPt.y, commentDraft);
-                if (pin) collabManager.broadcastCommentUpsert(pin);
+                if (!pin) return;
+                collabManager.broadcastCommentUpsert(pin);
                 notify('Dropped spatial comment pin', 'success');
               }
               setPendingCommentPt(null);
