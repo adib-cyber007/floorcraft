@@ -21,21 +21,21 @@ import { getThreeMaterial } from '../catalog/materials';
 import { CustomModelLoader } from '../catalog/models/CustomModelLoader';
 import { ProceduralFurniture } from '../catalog/models/ProceduralFurniture';
 import {
-  compileFloorWalls,
   compileRoofGeometry,
   compileRoomSlabGeometry,
-  type CompiledWallMesh,
+  compileWallGeometry,
 } from '../core/compiler3d/buildFloorGeometry';
 import { WALL_CUTAWAY_DATA } from '../core/exporters/wallCutaway';
-import { computeFloorBounds } from '../core/geometry/planar';
+import { computeFloorBounds, getNodeMap, getWallEndpoints } from '../core/geometry/planar';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
-import type { Floor, PlacedItem, Project, WallCutawayMode } from '../core/schema/types';
+import type { Floor, PlacedItem, Project, Vec2, Wall, WallCutawayMode } from '../core/schema/types';
 import { Opening3D, Stair3D } from './ArchitecturalOpenings3D';
 import { registerScene3DBridge } from './sceneBridge';
 
 const WallMesh3D: React.FC<{
-  compiled: CompiledWallMesh;
-  floor: Floor;
+  wall: Wall;
+  start: Vec2;
+  end: Vec2;
   project: Project;
   isSelected: boolean;
   wallCutawayMode: WallCutawayMode;
@@ -43,8 +43,9 @@ const WallMesh3D: React.FC<{
   onWallClick: (wallId: string) => void;
   onOpeningClick: (wallId: string, openingId: string) => void;
 }> = ({
-  compiled,
-  floor,
+  wall,
+  start,
+  end,
   project,
   isSelected,
   wallCutawayMode,
@@ -54,6 +55,7 @@ const WallMesh3D: React.FC<{
 }) => {
   const groupRef = useRef<THREE.Group>(null);
   const { camera } = useThree();
+  const compiled = useMemo(() => compileWallGeometry(wall, start, end), [wall, start, end]);
 
   const materials = useMemo(() => {
     const front = getThreeMaterial(
@@ -527,7 +529,7 @@ const FloorGroup3D: React.FC<{
     notify,
   } = useFloorCraftStore();
 
-  const compiledWalls = useMemo(() => compileFloorWalls(floor, 1), [floor]);
+  const nodeMap = useMemo(() => getNodeMap(floor.nodes), [floor.nodes]);
   const floorCenter = useMemo(() => {
     const b = computeFloorBounds(floor);
     return new THREE.Vector3((b.minX + b.maxX) * 0.5, floor.elevationY, (b.minY + b.maxY) * 0.5);
@@ -590,21 +592,26 @@ const FloorGroup3D: React.FC<{
         onRoomClick={handleRoomClick}
       />
 
-      {compiledWalls.map((cw) => (
-        <WallMesh3D
-          key={cw.wallId}
-          compiled={cw}
-          floor={floor}
-          project={project}
-          isSelected={selection.kind === 'wall' && selection.ids.includes(cw.wallId)}
-          wallCutawayMode={effectiveCutaway}
-          floorCenter={floorCenter}
-          onWallClick={handleWallClick}
-          onOpeningClick={(wallId, openingId) =>
-            setSelection({ kind: 'opening', ids: [openingId], parentWallId: wallId })
-          }
-        />
-      ))}
+      {floor.walls.map((wall) => {
+        const ends = wall.hidden ? null : getWallEndpoints(wall, nodeMap);
+        if (!ends) return null;
+        return (
+          <WallMesh3D
+            key={wall.id}
+            wall={wall}
+            start={ends.start}
+            end={ends.end}
+            project={project}
+            isSelected={selection.kind === 'wall' && selection.ids.includes(wall.id)}
+            wallCutawayMode={effectiveCutaway}
+            floorCenter={floorCenter}
+            onWallClick={handleWallClick}
+            onOpeningClick={(wallId, openingId) =>
+              setSelection({ kind: 'opening', ids: [openingId], parentWallId: wallId })
+            }
+          />
+        );
+      })}
 
       {floor.items
         .filter((i) => !i.hidden)
