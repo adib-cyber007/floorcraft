@@ -1,5 +1,39 @@
 import * as THREE from 'three';
 import { getScene3DBridge } from '../../editor3d/sceneBridge';
+import { withFullHeightWalls } from './wallCutaway';
+
+/**
+ * Draws through the on-screen framebuffer at an exact pixel size, because three.js
+ * only applies tone mapping and sRGB conversion there and not to render targets.
+ */
+function drawAtSize(
+  gl: THREE.WebGLRenderer,
+  width: number,
+  height: number,
+  draw: () => void
+): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const prevSize = gl.getSize(new THREE.Vector2());
+  const prevPixelRatio = gl.getPixelRatio();
+  const prevTarget = gl.getRenderTarget();
+  try {
+    gl.setPixelRatio(1);
+    gl.setSize(width, height, false);
+    gl.setRenderTarget(null);
+    draw();
+    ctx.drawImage(gl.domElement, 0, 0, width, height);
+  } finally {
+    gl.setPixelRatio(prevPixelRatio);
+    gl.setSize(prevSize.x, prevSize.y, false);
+    gl.setRenderTarget(prevTarget);
+  }
+  return canvas;
+}
 
 /**
  * Renders the active 3D scene into a high-resolution offscreen PNG (HD / 2K / 4K)
@@ -15,46 +49,16 @@ export function captureHighResSnapshot(
   if (!bridge) return null;
   const { gl, scene, camera } = bridge;
 
-  const rt = new THREE.WebGLRenderTarget(width, height, {
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    format: THREE.RGBAFormat,
-    type: THREE.UnsignedByteType,
-    samples: 4,
-  });
-
-  const prevTarget = gl.getRenderTarget();
   const prevAspect = camera.aspect;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-
-  gl.setRenderTarget(rt);
-  gl.clear();
-  gl.render(scene, camera);
-
-  const pixels = new Uint8Array(width * height * 4);
-  gl.readRenderTargetPixels(rt, 0, 0, width, height, pixels);
-
-  gl.setRenderTarget(prevTarget);
+  const canvas = drawAtSize(gl, width, height, () => gl.render(scene, camera));
   camera.aspect = prevAspect;
   camera.updateProjectionMatrix();
-  rt.dispose();
+  gl.render(scene, camera);
 
-  // Flip Y into 2D Canvas
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const imgData = ctx.createImageData(width, height);
-  const rowSize = width * 4;
-  for (let y = 0; y < height; y++) {
-    const srcOffset = (height - 1 - y) * rowSize;
-    const dstOffset = y * rowSize;
-    imgData.data.set(pixels.subarray(srcOffset, srcOffset + rowSize), dstOffset);
-  }
-  ctx.putImageData(imgData, 0, 0);
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return null;
 
   if (includeWatermark) {
     const fontSize = Math.max(18, Math.round(width * 0.014));
@@ -85,9 +89,10 @@ export function captureEquirectangular360(
 ): string | null {
   const bridge = getScene3DBridge();
   if (!bridge) return null;
-  const { gl, scene } = bridge;
+  const { gl, scene, camera } = bridge;
 
-  const cubeRt = new THREE.WebGLCubeRenderTarget(512, {
+  const cubeRt = new THREE.WebGLCubeRenderTarget(width / 2, {
+    type: THREE.HalfFloatType,
     generateMipmaps: false,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
@@ -95,8 +100,7 @@ export function captureEquirectangular360(
   const cubeCam = new THREE.CubeCamera(0.08, 120, cubeRt);
   cubeCam.position.set(eyePosition.x, eyePosition.y, eyePosition.z);
 
-  const prevTarget = gl.getRenderTarget();
-  cubeCam.update(gl, scene);
+  withFullHeightWalls(scene, () => cubeCam.update(gl, scene));
 
   // Project cubemap to 2:1 equirectangular target
   const equiScene = new THREE.Scene();
@@ -120,49 +124,25 @@ export function captureEquirectangular360(
         float theta = (vUv.x - 0.5) * 2.0 * PI;
         float phi = (vUv.y - 0.5) * PI;
         vec3 dir = vec3(
-          cos(phi) * sin(theta),
+          -cos(phi) * sin(theta),
           sin(phi),
           cos(phi) * cos(theta)
         );
         gl_FragColor = textureCube(tCube, dir);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), quadMat);
   equiScene.add(quad);
 
-  const outRt = new THREE.WebGLRenderTarget(width, height, {
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    format: THREE.RGBAFormat,
-    type: THREE.UnsignedByteType,
-  });
-
-  gl.setRenderTarget(outRt);
-  gl.render(equiScene, equiCam);
-
-  const pixels = new Uint8Array(width * height * 4);
-  gl.readRenderTargetPixels(outRt, 0, 0, width, height, pixels);
-  gl.setRenderTarget(prevTarget);
+  const canvas = drawAtSize(gl, width, height, () => gl.render(equiScene, equiCam));
+  gl.render(scene, camera);
 
   cubeRt.dispose();
-  outRt.dispose();
   quad.geometry.dispose();
   quadMat.dispose();
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const imgData = ctx.createImageData(width, height);
-  const rowSize = width * 4;
-  for (let y = 0; y < height; y++) {
-    const srcOffset = (height - 1 - y) * rowSize;
-    const dstOffset = y * rowSize;
-    imgData.data.set(pixels.subarray(srcOffset, srcOffset + rowSize), dstOffset);
-  }
-  ctx.putImageData(imgData, 0, 0);
-  return canvas.toDataURL('image/png');
+  return canvas?.toDataURL('image/png') ?? null;
 }
