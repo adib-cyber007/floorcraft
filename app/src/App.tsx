@@ -26,6 +26,15 @@ export const App: React.FC = () => {
   }, [initWorkspace]);
 
   useEffect(() => {
+    // Browsers do not reload when only the hash changes, such as when a guest pastes a new invite.
+    const onHashChange = () => {
+      if (new URLSearchParams(window.location.hash.slice(1)).has('invite')) window.location.reload();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
     if (!hydrated || deepLinkApplied.current || projects.length === 0) return;
     deepLinkApplied.current = true;
     const params = new URLSearchParams(window.location.search);
