@@ -29,6 +29,7 @@ interface PartProps {
 export interface MergedPart {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
+  matrix: THREE.Matrix4;
   castShadow: boolean;
   receiveShadow: boolean;
 }
@@ -41,10 +42,12 @@ export interface MergedModel {
 
 /**
  * Turns a model described with `<group>` and `<mesh>` elements into one mesh per material,
- * so a detailed model costs a few draw calls instead of one per part.
+ * so a detailed model costs a few draw calls instead of one per part. See-through parts stay
+ * separate, because they only blend correctly when drawn from back to front.
  */
 export function mergeParts(model: ReactNode): MergedModel {
-  const byMaterial = new Map<THREE.Material, Omit<MergedPart, 'geometry'> & { geometries: THREE.BufferGeometry[] }>();
+  const seeThrough: MergedPart[] = [];
+  const byMaterial = new Map<THREE.Material, Omit<MergedPart, 'geometry' | 'matrix'> & { geometries: THREE.BufferGeometry[] }>();
   const inlineMaterials = new Map<string, THREE.Material>();
   const lights: MergedModel['lights'] = [];
 
@@ -67,6 +70,16 @@ export function mergeParts(model: ReactNode): MergedModel {
     if (!geometry || !material) throw new Error('mergeParts needs a geometry and a material on every <mesh>');
 
     const source: THREE.BufferGeometry = geometry;
+    if (material.transparent) {
+      seeThrough.push({
+        geometry: source,
+        material,
+        matrix,
+        castShadow: !!props.castShadow,
+        receiveShadow: !!props.receiveShadow,
+      });
+      return;
+    }
     const flat = source.index ? source.toNonIndexed() : source;
     flat.applyMatrix4(matrix);
     const entry = byMaterial.get(material) ?? { material, castShadow: false, receiveShadow: false, geometries: [] };
@@ -99,10 +112,12 @@ export function mergeParts(model: ReactNode): MergedModel {
   };
   visit(model, new THREE.Matrix4());
 
-  const parts = [...byMaterial.values()].map(({ geometries, ...rest }) => ({
+  const merged = [...byMaterial.values()].map(({ geometries, ...rest }) => ({
     ...rest,
+    matrix: new THREE.Matrix4(),
     geometry: mergeGeometries(geometries),
   }));
+  const parts = [...merged, ...seeThrough];
   return {
     parts,
     lights,

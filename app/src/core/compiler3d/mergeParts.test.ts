@@ -37,6 +37,15 @@ describe('mergeParts', () => {
     expect(lights).toHaveLength(1);
   });
 
+  it('keeps see-through parts separate so they can be sorted by depth', () => {
+    const glass = new THREE.MeshStandardMaterial({ transparent: true });
+    const { parts } = mergeParts([
+      box({ key: 1, material: glass, position: [0, 0, -1] }),
+      box({ key: 2, material: glass, position: [0, 0, 1] }),
+    ]);
+    expect(parts.map((p) => new THREE.Vector3().setFromMatrixPosition(p.matrix).z)).toEqual([-1, 1]);
+  });
+
   it('rejects elements it would otherwise drop', () => {
     expect(() => mergeParts(h('sprite' as never))).toThrow('<sprite>');
   });
