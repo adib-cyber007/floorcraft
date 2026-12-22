@@ -68,10 +68,16 @@ import {
 
 export type TransformMode3D = 'translate' | 'rotate' | 'scale';
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface ToastNotice {
   id: string;
   message: string;
   tone: 'info' | 'success' | 'error';
+  action?: ToastAction;
 }
 
 interface FloorCraftStore {
@@ -110,6 +116,7 @@ interface FloorCraftStore {
   showAiModal: boolean;
   showCollabModal: boolean;
   toast: ToastNotice | null;
+  actionToasts: ToastNotice[];
 
   // Live Collaboration runtime state
   collabStatus: 'disconnected' | 'connecting' | 'connected';
@@ -172,8 +179,9 @@ interface FloorCraftStore {
       | 'collab',
     open: boolean
   ) => void;
-  notify: (message: string, tone?: 'info' | 'success' | 'error') => void;
+  notify: (message: string, tone?: 'info' | 'success' | 'error', action?: ToastAction) => void;
   clearToast: () => void;
+  dismissActionToast: (id: string) => void;
 
   // Project settings
   setUnits: (units: UnitSystem) => void;
@@ -434,6 +442,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     showAiModal: false,
     showCollabModal: false,
     toast: null,
+    actionToasts: [],
 
     collabStatus: 'disconnected',
     collabServerUrl: 'http://127.0.0.1:4175',
@@ -590,7 +599,21 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       });
       void deleteProjectFromDb(projectId);
       void saveWorkspaceMeta(state.spaces, state.folders, nextProjects);
-      if (target) get().notify(`Deleted ${target.name}`, 'info');
+      if (!target) return;
+      const index = state.projects.indexOf(target);
+      get().notify(`Deleted ${target.name}`, 'info', {
+        label: 'Undo',
+        run: () => {
+          const current = get();
+          // A live room may already have brought back a newer copy.
+          if (current.projects.some((p) => p.id === projectId)) return;
+          const projects = [...current.projects];
+          projects.splice(index, 0, target);
+          set({ projects });
+          void saveProjectToDb(target);
+          void saveWorkspaceMeta(current.spaces, current.folders, projects);
+        },
+      });
     },
 
     renameProject: (projectId, name) => {
@@ -836,14 +859,21 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       } as const;
       set({ [map[modal]]: open } as Partial<FloorCraftStore>);
     },
-    notify: (message, tone = 'info') => {
+    notify: (message, tone = 'info', action) => {
       const id = uid('toast');
+      if (action) {
+        set((s) => ({ actionToasts: [...s.actionToasts, { id, message, tone, action }] }));
+        setTimeout(() => get().dismissActionToast(id), 10000);
+        return;
+      }
       set({ toast: { id, message, tone } });
       setTimeout(() => {
         if (get().toast?.id === id) set({ toast: null });
       }, 3600);
     },
     clearToast: () => set({ toast: null }),
+    dismissActionToast: (id) =>
+      set((s) => ({ actionToasts: s.actionToasts.filter((t) => t.id !== id) })),
 
     setUnits: (units) => mutateActiveProject((draft) => { draft.units = units; }, false),
     setBudgetTier: (budgetTier) => mutateActiveProject((draft) => { draft.budgetTier = budgetTier; }, false),
