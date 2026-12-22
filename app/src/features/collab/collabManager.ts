@@ -44,11 +44,10 @@ class CollabManager {
     const attempt = ++this.attempt;
     let token: string;
     try {
-      if (inviteToken) rememberRoomToken(serverUrl, roomId, inviteToken);
       const isLocal = store.projects.some((p) => p.id === roomId);
       const known = getRoomToken(serverUrl, roomId);
-      if (!known && !isLocal) throw new Error('This invite link is incomplete. Ask for a new one.');
-      token = known ?? (await ensureRoomToken(serverUrl, roomId));
+      if (!inviteToken && !known && !isLocal) throw new Error('This invite link is incomplete. Ask for a new one.');
+      token = known?.startsWith('owner.') ? known : (inviteToken ?? known ?? (await ensureRoomToken(serverUrl, roomId)));
     } catch (err) {
       if (attempt !== this.attempt) return;
       this.disconnect();
@@ -71,6 +70,11 @@ class CollabManager {
         const msg = JSON.parse(String(ev.data));
         const st = useFloorCraftStore.getState();
         if (msg.type === 'welcome') {
+          try {
+            rememberRoomToken(serverUrl, roomId, token);
+          } catch {
+            // Without storage a guest can still join, but needs the link again next time.
+          }
           st.setCollabState({
             collabStatus: 'connected',
             collabRoomId: roomId,

@@ -126,6 +126,16 @@ describe('live rooms', () => {
     expect(store().projects).toEqual([mine]);
   });
 
+  it('keeps working access when a later invite link is broken', async () => {
+    (await join()).receive(welcome(hosted));
+    await collabManager.connect('http://localhost:4175', hosted.id, 'Guest', '#2563eb', 'edit.broken');
+    FakeSocket.last.onclose?.({ code: 4401 });
+
+    await collabManager.connect('http://localhost:4175', hosted.id, 'Guest', '#2563eb');
+    (FakeSocket.last as unknown as WebSocket).onopen?.(new Event('open'));
+    expect(FakeSocket.last.sent[0]).toMatchObject({ type: 'join', token: 'edit.token' });
+  });
+
   it('does not open a plan from a link without an invite', async () => {
     const before = FakeSocket.last;
     await collabManager.connect('http://localhost:4175', 'unknown-room', 'Guest', '#2563eb');
