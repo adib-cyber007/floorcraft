@@ -14,6 +14,7 @@ class CollabManager {
   constructor() {
     registerProjectBroadcastHook((project) => {
       if (this.suppressBroadcast || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      if (project.id !== this.roomId) return;
       const state = useFloorCraftStore.getState();
       if (state.collabRole !== 'edit') return;
       if (this.pushTimer) clearTimeout(this.pushTimer);
@@ -56,19 +57,22 @@ class CollabManager {
             collabClientId: msg.clientId,
             collabPeers: msg.peers || [],
           });
+          const local = st.projects.find((p) => p.id === roomId);
           if (msg.project) {
             this.suppressBroadcast = true;
-            st.replaceActiveProjectFromRemote(msg.project);
+            if (local) st.applyRemoteProject(roomId, msg.project);
+            else st.openSharedProject(roomId, msg.project);
             this.suppressBroadcast = false;
-          } else {
-            // Seed server SQLite with current local project if room is fresh & user can edit
-            const active = st.getActiveProject();
-            if (active && role === 'edit' && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'project_update', project: active }));
-            }
+          } else if (!local) {
+            this.disconnect();
+            st.notify('This shared plan is not available. Ask the owner to connect and resend the link.', 'error');
+            return;
+          } else if (role === 'edit' && ws.readyState === WebSocket.OPEN) {
+            // Seed server SQLite with the local project if the room is fresh & user can edit
+            ws.send(JSON.stringify({ type: 'project_update', project: local }));
           }
           if (Array.isArray(msg.comments) && msg.comments.length > 0) {
-            st.syncCommentsFromRemote(msg.comments);
+            st.syncCommentsFromRemote(roomId, msg.comments);
           }
         } else if (msg.type === 'presence') {
           st.setCollabState({ collabPeers: msg.peers || [] });
@@ -81,10 +85,10 @@ class CollabManager {
           st.setCollabState({ collabPeers: nextPeers });
         } else if (msg.type === 'project_sync' && msg.project) {
           this.suppressBroadcast = true;
-          st.replaceActiveProjectFromRemote(msg.project);
+          st.applyRemoteProject(roomId, msg.project);
           this.suppressBroadcast = false;
         } else if (msg.type === 'comments_sync' && Array.isArray(msg.comments)) {
-          st.syncCommentsFromRemote(msg.comments);
+          st.syncCommentsFromRemote(roomId, msg.comments);
         }
       } catch {
         // ignore malformed packet
