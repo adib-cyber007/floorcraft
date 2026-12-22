@@ -62,21 +62,20 @@ class MeshBuilder {
     geom.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geom.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
-    geom.setIndex(this.indices);
 
-    // Coalesce contiguous groups with identical materialIndex
-    const merged: Array<{ start: number; count: number; materialIndex: number }> = [];
+    // One group per material, because every group costs a draw call.
+    const byMaterial = new Map<number, number[]>();
     for (const g of this.groups) {
-      const last = merged[merged.length - 1];
-      if (last && last.materialIndex === g.materialIndex && last.start + last.count === g.start) {
-        last.count += g.count;
-      } else {
-        merged.push({ ...g });
-      }
+      const indices = byMaterial.get(g.materialIndex) ?? [];
+      indices.push(...this.indices.slice(g.start, g.start + g.count));
+      byMaterial.set(g.materialIndex, indices);
     }
-    for (const g of merged) {
-      geom.addGroup(g.start, g.count, g.materialIndex);
+    const sorted: number[] = [];
+    for (const [materialIndex, indices] of byMaterial) {
+      geom.addGroup(sorted.length, indices.length, materialIndex);
+      sorted.push(...indices);
     }
+    geom.setIndex(sorted);
     geom.computeBoundingBox();
     geom.computeBoundingSphere();
     return geom;

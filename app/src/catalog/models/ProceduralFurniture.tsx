@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { getThreeMaterial } from '../materials';
 import { getCatalogItem } from '../registry';
+import { MergedModel3D } from '../../editor3d/MergedModel3D';
 import type { CustomTexture, PlacedItem } from '../../core/schema/types';
 
 interface Props {
@@ -630,9 +631,11 @@ export const ProceduralFurniture: React.FC<Props> = ({
     }
   };
 
+  const model = useMemo(renderModel, [arch, w, h, d, primaryHex, primaryMat, secondaryMat, glassMat, emitMat, interiorLightsOn]);
+
   return (
     <group>
-      {renderModel()}
+      <MergedModel3D model={model} />
       {isSelected && (
         <mesh position={[0, h * 0.5, 0]}>
           <boxGeometry args={[w + 0.06, h + 0.06, d + 0.06]} />

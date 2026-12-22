@@ -54,7 +54,7 @@ const WallMesh3D: React.FC<{
   onOpeningClick,
 }) => {
   const groupRef = useRef<THREE.Group>(null);
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const compiled = useMemo(() => compileWallGeometry(wall, start, end), [wall, start, end]);
 
   const materials = useMemo(() => {
@@ -90,6 +90,8 @@ const WallMesh3D: React.FC<{
     };
   }, [compiled.geometry]);
 
+  useEffect(() => invalidate(), [invalidate, compiled, wallCutawayMode, floorCenter]);
+
   // Dynamic auto-cutaway for camera-facing perimeter walls in Orbit mode
   useFrame(() => {
     const grp = groupRef.current;
@@ -110,7 +112,12 @@ const WallMesh3D: React.FC<{
         targetScaleY = 0.16;
       }
     }
+    if (Math.abs(grp.scale.y - targetScaleY) < 0.002) {
+      grp.scale.y = targetScaleY;
+      return;
+    }
     grp.scale.y = THREE.MathUtils.lerp(grp.scale.y, targetScaleY, 0.14);
+    invalidate();
   });
 
   return (
@@ -334,7 +341,7 @@ const CameraRig3D: React.FC<{
   orbitRef: React.RefObject<OrbitControlsImpl | null>;
   tourPlaying: boolean;
 }> = ({ project, activeFloor, exportGroupRef, orbitRef, tourPlaying }) => {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, invalidate } = useThree();
   const cameraMode = useFloorCraftStore((s) => s.cameraMode);
   const cameraRequest = useFloorCraftStore((s) => s.cameraRequest);
   const requestCamera = useFloorCraftStore((s) => s.requestCamera);
@@ -347,6 +354,21 @@ const CameraRig3D: React.FC<{
   });
   const yawPitchRef = useRef<{ yaw: number; pitch: number }>({ yaw: 0, pitch: -0.05 });
   const tourClockRef = useRef(0);
+
+  useEffect(() => invalidate(), [invalidate, cameraMode, tourPlaying]);
+
+  // Textures finish loading outside React, so nothing else would redraw the scene with them.
+  useEffect(() => {
+    const manager = THREE.DefaultLoadingManager;
+    const previous = manager.onLoad;
+    manager.onLoad = () => {
+      previous?.();
+      invalidate();
+    };
+    return () => {
+      manager.onLoad = previous;
+    };
+  }, [invalidate]);
 
   // Register live Three.js bridge for Phase 5 Render Studio, 360 Panorama, and GLTF/OBJ export
   useEffect(() => {
@@ -404,7 +426,8 @@ const CameraRig3D: React.FC<{
       pitch: Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95)),
     };
     requestCamera(null);
-  }, [cameraRequest, camera, orbitRef, requestCamera]);
+    invalidate();
+  }, [cameraRequest, camera, orbitRef, requestCamera, invalidate]);
 
   // Position eye-level camera inside first room when entering Walkthrough mode
   useEffect(() => {
@@ -415,8 +438,9 @@ const CameraRig3D: React.FC<{
       const eyeY = activeFloor.elevationY + 1.65;
       camera.position.set(cx, eyeY, cz + 1.2);
       yawPitchRef.current = { yaw: 0, pitch: -0.04 };
+      invalidate();
     }
-  }, [cameraMode, activeFloor.id, activeFloor.elevationY, activeFloor.rooms, camera]);
+  }, [cameraMode, activeFloor.id, activeFloor.elevationY, activeFloor.rooms, camera, invalidate]);
 
   // Keyboard & drag-look listeners for Walkthrough
   useEffect(() => {
@@ -425,6 +449,7 @@ const CameraRig3D: React.FC<{
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       keysRef.current.add(e.code);
+      invalidate();
     };
     const onKeyUp = (e: KeyboardEvent) => keysRef.current.delete(e.code);
     const onPointerDown = (e: PointerEvent) => {
@@ -444,6 +469,7 @@ const CameraRig3D: React.FC<{
         -1.2,
         1.2
       );
+      invalidate();
     };
     const onPointerUp = () => {
       lookDragRef.current.active = false;
@@ -462,13 +488,14 @@ const CameraRig3D: React.FC<{
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [cameraMode, gl]);
+  }, [cameraMode, gl, invalidate]);
 
   // Walkthrough movement & Auto-Tour playback
   useFrame((_state, delta) => {
     const dt = Math.min(delta, 0.05);
 
     if (tourPlaying) {
+      invalidate();
       tourClockRef.current += dt * 0.22;
       const waypoints =
         activeFloor.rooms.length > 0
@@ -496,6 +523,7 @@ const CameraRig3D: React.FC<{
     const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, yaw, 0));
     const right = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, yaw, 0));
     const keys = keysRef.current;
+    if (keys.size > 0) invalidate();
 
     if (keys.has('KeyW') || keys.has('ArrowUp')) camera.position.addScaledVector(forward, speed);
     if (keys.has('KeyS') || keys.has('ArrowDown')) camera.position.addScaledVector(forward, -speed);
@@ -745,6 +773,7 @@ export const Scene3D: React.FC = () => {
     <div className="relative h-full w-full overflow-hidden bg-[#dfeaf4]">
       <Canvas
         shadows
+        frameloop="demand"
         dpr={[1, 2]}
         gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
         camera={{ position: [9.5, 8.5, 9.8], fov: 46, near: 0.08, far: 180 }}
