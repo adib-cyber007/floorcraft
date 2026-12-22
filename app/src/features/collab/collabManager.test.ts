@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApartmentProject, createStudioProject } from '../../core/schema/templates';
 import { useFloorCraftStore } from '../../core/store/useFloorCraftStore';
+import * as persistence from '../../core/store/persistence';
 import { collabManager } from './collabManager';
 
 class FakeSocket {
@@ -63,6 +64,19 @@ describe('live rooms', () => {
     expect(ws.sent).toEqual([]);
     expect(store().collabStatus).toBe('disconnected');
     expect(store().toast?.tone).toBe('error');
+  });
+
+  it('saves comments that arrive while the shared plan is closed', () => {
+    const save = vi.spyOn(persistence, 'saveProjectToDb').mockResolvedValue(undefined as never);
+    const ws = join();
+    ws.receive(welcome(hosted));
+    store().openProject(mine.id);
+    save.mockClear();
+
+    const comments = [{ id: 'cmt_1', text: 'Move the sofa' }];
+    ws.receive({ type: 'comments_sync', comments });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: hosted.id, comments }));
+    save.mockRestore();
   });
 
   it('syncs only the room project after the user switches to another one', () => {

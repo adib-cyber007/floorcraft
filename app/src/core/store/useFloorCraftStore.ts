@@ -1770,9 +1770,13 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     },
 
     syncCommentsFromRemote: (projectId, comments) => {
-      set((state) => ({
-        projects: state.projects.map((p) => (p.id === projectId ? { ...p, comments } : p)),
-      }));
+      const state = get();
+      const local = state.projects.find((p) => p.id === projectId);
+      if (!local) return;
+      const next = { ...local, comments };
+      set({ projects: state.projects.map((p) => (p.id === projectId ? next : p)) });
+      if (projectId === state.activeProjectId) schedulePersistProject(next);
+      else void saveProjectToDb(next);
     },
 
     applyRemoteProject: (projectId, remoteProj) => {
