@@ -43,7 +43,7 @@ import { BudgetModal } from '../features/inspector/BudgetModal';
 import { InspectorPanel } from '../features/inspector/InspectorPanel';
 import { MoodboardView } from '../features/moodboard/MoodboardView';
 import type { ToolId, ViewMode } from '../core/schema/types';
-import { SaveIndicator } from './SaveIndicator';
+import { SaveErrorBanner, SaveIndicator } from './SaveIndicator';
 
 export const StudioShell: React.FC = () => {
   const project = useFloorCraftStore((s) => s.getActiveProject());
@@ -443,6 +443,8 @@ export const StudioShell: React.FC = () => {
           </button>
         </div>
       </header>
+
+      <SaveErrorBanner />
 
       {/* Main Studio Body */}
       <div className="flex flex-1 overflow-hidden">
