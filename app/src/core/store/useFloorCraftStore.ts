@@ -611,10 +611,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         projects: nextProjects,
         activeProjectId: state.activeProjectId === projectId ? null : state.activeProjectId,
       });
-      if (unsavedProject?.id === projectId) {
-        takeUnsavedProject();
-        set({ saveStatus: 'saved' });
-      }
+      if (unsavedProject?.id === projectId) takeUnsavedProject();
       void deleteProjectFromDb(projectId);
       void saveWorkspaceMeta(state.spaces, state.folders, nextProjects);
       if (target) get().notify(`Deleted ${target.name}`, 'info');
@@ -1822,8 +1819,8 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
   };
 });
 
-onSaveStatusChange((status) => {
-  if (status === 'saved' && unsavedProject) return;
+onSaveStatusChange((reported) => {
+  const status = reported === 'saved' && unsavedProject ? 'saving' : reported;
   if (useFloorCraftStore.getState().saveStatus !== status) {
     useFloorCraftStore.setState({ saveStatus: status });
   }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle, CircleNotch, WarningCircle } from '@phosphor-icons/react';
-import { saveProjectToDb } from '../core/store/persistence';
+import { retryFailedSaves } from '../core/store/persistence';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 
 export const SaveIndicator: React.FC = () => {
@@ -32,10 +32,7 @@ export const SaveErrorBanner: React.FC = () => {
       Your latest changes are not saved in this browser.
       <button
         type="button"
-        onClick={() => {
-          const project = useFloorCraftStore.getState().getActiveProject();
-          if (project) void saveProjectToDb(project);
-        }}
+        onClick={() => void retryFailedSaves()}
         className="underline"
       >
         Retry

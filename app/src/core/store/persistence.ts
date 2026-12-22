@@ -15,25 +15,36 @@ export interface WorkspaceBundle {
 export type SaveStatus = 'saved' | 'saving' | 'error';
 
 let pendingWrites = 0;
+const failedProjects = new Map<string, Project>();
 let statusListener: ((status: SaveStatus) => void) | null = null;
 
 export function onSaveStatusChange(listener: ((status: SaveStatus) => void) | null) {
   statusListener = listener;
 }
 
-async function trackWrite(write: () => Promise<void>): Promise<boolean> {
+function reportStatus() {
+  if (failedProjects.size > 0) statusListener?.('error');
+  else statusListener?.(pendingWrites > 0 ? 'saving' : 'saved');
+}
+
+async function trackWrite(project: Project, write: () => Promise<void>): Promise<boolean> {
   pendingWrites++;
-  statusListener?.('saving');
+  reportStatus();
   let ok = true;
   try {
     await write();
+    failedProjects.delete(project.id);
   } catch {
     ok = false;
+    failedProjects.set(project.id, project);
   }
   pendingWrites--;
-  if (!ok) statusListener?.('error');
-  else if (pendingWrites === 0) statusListener?.('saved');
+  reportStatus();
   return ok;
+}
+
+export async function retryFailedSaves(): Promise<void> {
+  await Promise.all([...failedProjects.values()].map(saveProjectToDb));
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -129,7 +140,7 @@ function saveProjectToFallback(project: Project) {
 }
 
 export function saveProjectToDb(project: Project): Promise<boolean> {
-  return trackWrite(async () => {
+  return trackWrite(project, async () => {
     let db: IDBDatabase;
     try {
       db = await openDb();
@@ -150,6 +161,8 @@ export function saveProjectToDb(project: Project): Promise<boolean> {
 }
 
 export async function deleteProjectFromDb(projectId: string): Promise<void> {
+  failedProjects.delete(projectId);
+  reportStatus();
   try {
     const db = await openDb();
     const tx = db.transaction(STORE_PROJECTS, 'readwrite');

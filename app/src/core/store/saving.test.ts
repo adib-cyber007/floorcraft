@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStudioProject } from '../schema/templates';
-import { loadWorkspace } from './persistence';
+import { loadWorkspace, retryFailedSaves } from './persistence';
 import { flushPendingSave, useFloorCraftStore } from './useFloorCraftStore';
 
 const store = () => useFloorCraftStore.getState();
@@ -49,6 +49,27 @@ describe('saving', () => {
     store().addCatalogItem('sofa-3seat', 1, 0);
     await vi.advanceTimersByTimeAsync(300);
     expect(store().saveStatus).toBe('saved');
+  });
+
+  it('keeps warning about a failed project after another one saves, and retries the failed one', async () => {
+    const first = store().projects[0];
+    const second = createStudioProject('space_default');
+    useFloorCraftStore.setState({ projects: [first, second] });
+    full = true;
+    store().addCatalogItem('sofa-3seat', 0, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    const edited = store().projects[0].floors[0].items.length;
+
+    full = false;
+    store().openProject(second.id);
+    store().addCatalogItem('sofa-3seat', 0, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(store().saveStatus).toBe('error');
+
+    await retryFailedSaves();
+    expect(store().saveStatus).toBe('saved');
+    const saved = (await loadWorkspace())?.projects.find((p) => p.id === first.id);
+    expect(saved?.floors[0].items).toHaveLength(edited);
   });
 
   it('does not bring back a project deleted while its save was pending', async () => {
