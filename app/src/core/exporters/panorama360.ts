@@ -102,7 +102,21 @@ export function captureEquirectangular360(
   const cubeCam = new THREE.CubeCamera(0.08, 120, cubeRt);
   cubeCam.position.set(eyePosition.x, eyePosition.y, eyePosition.z);
 
-  withFullHeightWalls(scene, () => cubeCam.update(gl, scene));
+  // The live view does not tone map a flat sky colour, so leave it transparent here and add it afterwards.
+  const background = scene.background;
+  const flatSky = background instanceof THREE.Color ? background : null;
+  const prevClearColor = gl.getClearColor(new THREE.Color());
+  const prevClearAlpha = gl.getClearAlpha();
+  try {
+    if (flatSky) {
+      scene.background = null;
+      gl.setClearColor(0x000000, 0);
+    }
+    withFullHeightWalls(scene, () => cubeCam.update(gl, scene));
+  } finally {
+    scene.background = background;
+    gl.setClearColor(prevClearColor, prevClearAlpha);
+  }
 
   // Project cubemap to 2:1 equirectangular target
   const equiScene = new THREE.Scene();
@@ -110,6 +124,7 @@ export function captureEquirectangular360(
   const quadMat = new THREE.ShaderMaterial({
     uniforms: {
       tCube: { value: cubeRt.texture },
+      skyColor: { value: (flatSky ?? new THREE.Color(0)).clone().convertLinearToSRGB() },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -120,6 +135,7 @@ export function captureEquirectangular360(
     `,
     fragmentShader: `
       uniform samplerCube tCube;
+      uniform vec3 skyColor;
       varying vec2 vUv;
       const float PI = 3.14159265359;
       void main() {
@@ -130,9 +146,12 @@ export function captureEquirectangular360(
           sin(phi),
           cos(phi) * cos(theta)
         );
-        gl_FragColor = textureCube(tCube, dir);
+        vec4 texel = textureCube(tCube, dir);
+        float coverage = clamp(texel.a, 0.0, 1.0);
+        gl_FragColor = vec4(texel.rgb / max(coverage, 1e-4), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(skyColor, gl_FragColor.rgb, coverage);
       }
     `,
   });
