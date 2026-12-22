@@ -47,6 +47,8 @@ type DragMode =
   | { kind: 'stair-move'; stairId: string; offset: Vec2; moved: boolean }
   | { kind: 'marquee'; startWorld: Vec2; currWorld: Vec2 };
 
+const DRAG_THRESHOLD_PX = 3;
+
 export const Canvas2D: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +104,7 @@ export const Canvas2D: React.FC = () => {
   const [rulerEnd, setRulerEnd] = useState<Vec2 | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x?: number; y?: number; snapPt?: Vec2 }>({});
   const dragRef = useRef<DragMode>({ kind: 'none' });
+  const pointerDownRef = useRef<Vec2>({ x: 0, y: 0 });
   const spaceDownRef = useRef(false);
   const underlayImgRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
 
@@ -977,6 +980,7 @@ export const Canvas2D: React.FC = () => {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!project || !floor) return;
     canvasRef.current?.setPointerCapture(e.pointerId);
+    pointerDownRef.current = { x: e.clientX, y: e.clientY };
     const rawWorld = screenToWorld(e.clientX, e.clientY);
 
     // Right click cancels drawing
@@ -1156,7 +1160,6 @@ export const Canvas2D: React.FC = () => {
     // Select & Transform tool
     const hit = hitTest(rawWorld, floor);
     if (hit.hit === 'item-rotate') {
-      pushHistoryCheckpoint();
       dragRef.current = {
         kind: 'item-rotate',
         itemId: hit.item.id,
@@ -1166,7 +1169,6 @@ export const Canvas2D: React.FC = () => {
       return;
     }
     if (hit.hit === 'item-resize') {
-      pushHistoryCheckpoint();
       dragRef.current = {
         kind: 'item-resize',
         itemId: hit.item.id,
@@ -1177,19 +1179,16 @@ export const Canvas2D: React.FC = () => {
       return;
     }
     if (hit.hit === 'wall-curve') {
-      pushHistoryCheckpoint();
       dragRef.current = { kind: 'wall-curve', wallId: hit.wall.id, moved: false };
       return;
     }
     if (hit.hit === 'node') {
       setSelection({ kind: 'node', ids: [hit.node.id] });
-      pushHistoryCheckpoint();
       dragRef.current = { kind: 'node', nodeId: hit.node.id, moved: false };
       return;
     }
     if (hit.hit === 'opening') {
       setSelection({ kind: 'opening', ids: [hit.opening.id], parentWallId: hit.wall.id });
-      pushHistoryCheckpoint();
       dragRef.current = { kind: 'opening', wallId: hit.wall.id, openingId: hit.opening.id, moved: false };
       return;
     }
@@ -1207,7 +1206,6 @@ export const Canvas2D: React.FC = () => {
       }
       setSelection({ kind: 'item', ids: nextIds });
       if (!hit.item.locked) {
-        pushHistoryCheckpoint();
         dragRef.current = { kind: 'item-move', itemId: hit.item.id, lastWorld: rawWorld, moved: false };
       }
       return;
@@ -1215,7 +1213,6 @@ export const Canvas2D: React.FC = () => {
     if (hit.hit === 'stair') {
       setSelection({ kind: 'stair', ids: [hit.stair.id] });
       if (!hit.stair.locked) {
-        pushHistoryCheckpoint();
         dragRef.current = {
           kind: 'stair-move',
           stairId: hit.stair.id,
@@ -1253,6 +1250,12 @@ export const Canvas2D: React.FC = () => {
       return;
     }
 
+    if ('moved' in drag && !drag.moved) {
+      if (dist2(pointerDownRef.current, { x: e.clientX, y: e.clientY }) < DRAG_THRESHOLD_PX) return;
+      pushHistoryCheckpoint();
+      drag.moved = true;
+    }
+
     if (drag.kind === 'node') {
       const snapped = snapPoint(rawWorld, floor, {
         gridSize: project.environment.gridSize,
@@ -1262,7 +1265,6 @@ export const Canvas2D: React.FC = () => {
       });
       setSnapGuides({ x: snapped.guideX, y: snapped.guideY, snapPt: snapped.point });
       moveNode(drag.nodeId, snapped.point.x, snapped.point.y, false);
-      drag.moved = true;
       return;
     }
 
@@ -1282,7 +1284,6 @@ export const Canvas2D: React.FC = () => {
       if (Math.abs(offset) < 0.08) offset = 0; // easy snap back to straight wall
       offset = clamp(offset, -len * 0.48, len * 0.48);
       updateWall(w.id, { curveOffset: Number(offset.toFixed(3)) }, false);
-      drag.moved = true;
       return;
     }
 
@@ -1293,7 +1294,6 @@ export const Canvas2D: React.FC = () => {
       if (!ep) return;
       const proj = projectPointOnWall(rawWorld, ep.start, ep.end, w.curveOffset);
       updateOpening(w.id, drag.openingId, { t: clamp(Number(proj.t.toFixed(3)), 0.08, 0.92) }, false);
-      drag.moved = true;
       return;
     }
 
@@ -1304,7 +1304,6 @@ export const Canvas2D: React.FC = () => {
       if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) {
         moveSelectedItemsBy(dx, dy, false);
         drag.lastWorld = { x: drag.lastWorld.x + dx, y: drag.lastWorld.y + dy };
-        drag.moved = true;
       }
       return;
     }
@@ -1316,7 +1315,6 @@ export const Canvas2D: React.FC = () => {
         angle = Math.round(angle / radStep) * radStep;
       }
       updateItem(drag.itemId, { rotY: Number(angle.toFixed(4)) }, false);
-      drag.moved = true;
       return;
     }
 
@@ -1335,7 +1333,6 @@ export const Canvas2D: React.FC = () => {
         },
         false
       );
-      drag.moved = true;
       return;
     }
 
@@ -1348,7 +1345,6 @@ export const Canvas2D: React.FC = () => {
         },
         false
       );
-      drag.moved = true;
       return;
     }
 

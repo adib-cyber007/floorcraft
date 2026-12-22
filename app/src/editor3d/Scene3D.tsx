@@ -240,7 +240,6 @@ const SelectableItem3D: React.FC<{
 }> = ({ item, project, isSelected, showGizmo, transformMode, orbitRef, onSelect }) => {
   const groupRef = useRef<THREE.Group>(null);
   const updateItem = useFloorCraftStore((s) => s.updateItem);
-  const pushHistoryCheckpoint = useFloorCraftStore((s) => s.pushHistoryCheckpoint);
   const customAsset = item.customModelId
     ? project.customModels.find((m) => m.id === item.customModelId)
     : undefined;
@@ -248,38 +247,33 @@ const SelectableItem3D: React.FC<{
   const commitTransform = () => {
     const g = groupRef.current;
     if (!g) return;
+    let patch: Partial<Pick<PlacedItem, 'x' | 'y' | 'z' | 'rotX' | 'rotY' | 'rotZ' | 'width' | 'height' | 'depth'>>;
     if (transformMode === 'translate') {
-      updateItem(
-        item.id,
-        {
-          x: Number(g.position.x.toFixed(3)),
-          z: Math.max(0, Number(g.position.y.toFixed(3))),
-          y: Number(g.position.z.toFixed(3)),
-        },
-        false
-      );
+      patch = {
+        x: Number(g.position.x.toFixed(3)),
+        z: Math.max(0, Number(g.position.y.toFixed(3))),
+        y: Number(g.position.z.toFixed(3)),
+      };
     } else if (transformMode === 'rotate') {
-      updateItem(
-        item.id,
-        {
-          rotX: Number(g.rotation.x.toFixed(4)),
-          rotY: Number((-g.rotation.y).toFixed(4)),
-          rotZ: Number(g.rotation.z.toFixed(4)),
-        },
-        false
-      );
-    } else if (transformMode === 'scale') {
-      updateItem(
-        item.id,
-        {
-          width: Math.max(0.15, Number((item.width * g.scale.x).toFixed(3))),
-          height: Math.max(0.1, Number((item.height * g.scale.y).toFixed(3))),
-          depth: Math.max(0.12, Number((item.depth * g.scale.z).toFixed(3))),
-        },
-        false
-      );
+      patch = {
+        rotX: Number(g.rotation.x.toFixed(4)),
+        rotY: Number((-g.rotation.y).toFixed(4)),
+        rotZ: Number(g.rotation.z.toFixed(4)),
+      };
+    } else {
+      if (g.scale.equals(new THREE.Vector3(1, 1, 1))) return;
+      patch = {
+        width: Math.max(0.15, Number((item.width * g.scale.x).toFixed(3))),
+        height: Math.max(0.1, Number((item.height * g.scale.y).toFixed(3))),
+        depth: Math.max(0.12, Number((item.depth * g.scale.z).toFixed(3))),
+      };
       g.scale.set(1, 1, 1);
     }
+    const digits = transformMode === 'rotate' ? 4 : 3;
+    const changed = (Object.keys(patch) as Array<keyof typeof patch>).some(
+      (key) => patch[key] !== Number(item[key].toFixed(digits))
+    );
+    if (changed) updateItem(item.id, patch);
   };
 
   return (
@@ -311,7 +305,6 @@ const SelectableItem3D: React.FC<{
           mode={transformMode}
           size={0.75}
           onMouseDown={() => {
-            pushHistoryCheckpoint();
             if (orbitRef.current) orbitRef.current.enabled = false;
           }}
           onMouseUp={() => {
