@@ -62,8 +62,10 @@ import type {
 import {
   deleteProjectFromDb,
   loadWorkspace,
+  onSaveStatusChange,
   saveProjectToDb,
   saveWorkspaceMeta,
+  type SaveStatus,
 } from './persistence';
 
 export type TransformMode3D = 'translate' | 'rotate' | 'scale';
@@ -76,6 +78,7 @@ export interface ToastNotice {
 
 interface FloorCraftStore {
   hydrated: boolean;
+  saveStatus: SaveStatus;
   appScreen: AppScreen;
   spaces: Space[];
   folders: Folder[];
@@ -277,11 +280,29 @@ export function registerProjectBroadcastHook(fn: ProjectBroadcastHook | null) {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-function schedulePersistProject(project: Project) {
+let unsavedProject: Project | null = null;
+
+function takeUnsavedProject(): Project | null {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    void saveProjectToDb(project);
-  }, 250);
+  saveTimer = null;
+  const project = unsavedProject;
+  unsavedProject = null;
+  return project;
+}
+
+export function flushPendingSave(): Promise<boolean> {
+  const project = takeUnsavedProject();
+  return project ? saveProjectToDb(project) : Promise.resolve(true);
+}
+
+function schedulePersistProject(project: Project) {
+  if (unsavedProject && unsavedProject.id !== project.id) void flushPendingSave();
+  if (saveTimer) clearTimeout(saveTimer);
+  unsavedProject = project;
+  if (useFloorCraftStore.getState().saveStatus === 'saved') {
+    useFloorCraftStore.setState({ saveStatus: 'saving' });
+  }
+  saveTimer = setTimeout(() => void flushPendingSave(), 250);
 }
 
 function getOrCreateNode(floor: Floor, pt: Vec2, tolerance = 0.12): WallNode {
@@ -403,6 +424,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
   return {
     hydrated: false,
+    saveStatus: 'saved',
     appScreen: 'dashboard',
     spaces: [],
     folders: [],
@@ -536,6 +558,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
     closeProject: () => {
       const proj = get().getActiveProject();
+      takeUnsavedProject();
       if (proj) void saveProjectToDb(proj);
       set({
         appScreen: 'dashboard',
@@ -588,6 +611,10 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         projects: nextProjects,
         activeProjectId: state.activeProjectId === projectId ? null : state.activeProjectId,
       });
+      if (unsavedProject?.id === projectId) {
+        takeUnsavedProject();
+        set({ saveStatus: 'saved' });
+      }
       void deleteProjectFromDb(projectId);
       void saveWorkspaceMeta(state.spaces, state.folders, nextProjects);
       if (target) get().notify(`Deleted ${target.name}`, 'info');
@@ -1793,4 +1820,11 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
 
     setCollabState: (patch) => set(patch),
   };
+});
+
+onSaveStatusChange((status) => {
+  if (status === 'saved' && unsavedProject) return;
+  if (useFloorCraftStore.getState().saveStatus !== status) {
+    useFloorCraftStore.setState({ saveStatus: status });
+  }
 });

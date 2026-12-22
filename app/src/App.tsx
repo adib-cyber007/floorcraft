@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { useFloorCraftStore } from './core/store/useFloorCraftStore';
+import { flushPendingSave, useFloorCraftStore } from './core/store/useFloorCraftStore';
 import type { AppScreen, CollabRole, ViewMode } from './core/schema/types';
 import { collabManager } from './features/collab/collabManager';
 import { GalleryView } from './features/portal/GalleryView';
@@ -24,6 +24,24 @@ export const App: React.FC = () => {
   useEffect(() => {
     void initWorkspace();
   }, [initWorkspace]);
+
+  useEffect(() => {
+    const flush = () => void flushPendingSave();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    const warnIfUnsaved = (e: BeforeUnloadEvent) => {
+      if (useFloorCraftStore.getState().saveStatus === 'error') e.preventDefault();
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', warnIfUnsaved);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', warnIfUnsaved);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (!hydrated || deepLinkApplied.current || projects.length === 0) return;
