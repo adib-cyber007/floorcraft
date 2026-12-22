@@ -91,8 +91,10 @@ export function captureEquirectangular360(
   if (!bridge) return null;
   const { gl, scene, camera } = bridge;
 
+  const canRenderHalfFloat =
+    gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
   const cubeRt = new THREE.WebGLCubeRenderTarget(width / 2, {
-    type: THREE.HalfFloatType,
+    type: canRenderHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
     generateMipmaps: false,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
