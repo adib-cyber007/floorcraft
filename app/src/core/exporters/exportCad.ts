@@ -10,6 +10,7 @@ import {
 } from '../geometry/planar';
 import { formatArea } from '../geometry/units';
 import type { Floor, Project } from '../schema/types';
+import { cloneForExport } from './wallCutaway';
 
 function dxfLine(layer: string, x1: number, y1: number, x2: number, y2: number): string {
   // Flip Y so CAD coordinates are right-handed (+Y up)
@@ -129,7 +130,7 @@ export async function exportSceneGltf(projectName: string, binary = true): Promi
   const exporter = new GLTFExporter();
   return new Promise((resolve) => {
     exporter.parse(
-      bridge.exportGroup!,
+      cloneForExport(bridge.exportGroup!),
       (result) => {
         const safeName = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
         if (binary && result instanceof ArrayBuffer) {
@@ -151,7 +152,7 @@ export function exportSceneObj(projectName: string): boolean {
   const bridge = getScene3DBridge();
   if (!bridge || !bridge.exportGroup) return false;
   const exporter = new OBJExporter();
-  const objText = exporter.parse(bridge.exportGroup);
+  const objText = exporter.parse(cloneForExport(bridge.exportGroup));
   const safeName = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const blob = new Blob([objText], { type: 'text/plain;charset=utf-8' });
   triggerDownload(blob, `${safeName}.obj`);

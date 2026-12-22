@@ -26,6 +26,7 @@ import {
   compileRoomSlabGeometry,
   type CompiledWallMesh,
 } from '../core/compiler3d/buildFloorGeometry';
+import { WALL_CUTAWAY_DATA } from '../core/exporters/wallCutaway';
 import { computeFloorBounds } from '../core/geometry/planar';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 import type { Floor, PlacedItem, Project, WallCutawayMode } from '../core/schema/types';
@@ -111,7 +112,7 @@ const WallMesh3D: React.FC<{
   });
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} userData={WALL_CUTAWAY_DATA}>
       <mesh
         geometry={compiled.geometry}
         material={materials}
