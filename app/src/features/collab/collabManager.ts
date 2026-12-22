@@ -79,6 +79,7 @@ class CollabManager {
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data));
+        if (msg.project) msg.project = assets.attach(msg.project);
         const st = useFloorCraftStore.getState();
         if (msg.type === 'asset') {
           assets.add(msg);
@@ -100,8 +101,8 @@ class CollabManager {
           const local = st.projects.find((p) => p.id === roomId);
           if (msg.project) {
             this.suppressBroadcast = true;
-            if (local) st.applyRemoteProject(roomId, assets.attach(msg.project));
-            else st.openSharedProject(roomId, assets.attach(msg.project));
+            if (local) st.applyRemoteProject(roomId, msg.project);
+            else st.openSharedProject(roomId, msg.project);
             this.suppressBroadcast = false;
           } else if (!local) {
             this.disconnect();
@@ -126,7 +127,7 @@ class CollabManager {
           st.setCollabState({ collabPeers: nextPeers });
         } else if (msg.type === 'project_sync' && msg.project) {
           this.suppressBroadcast = true;
-          st.applyRemoteProject(roomId, assets.attach(msg.project));
+          st.applyRemoteProject(roomId, msg.project);
           this.suppressBroadcast = false;
         } else if (msg.type === 'comments_sync' && Array.isArray(msg.comments)) {
           st.syncCommentsFromRemote(roomId, msg.comments);
