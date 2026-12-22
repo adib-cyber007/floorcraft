@@ -306,9 +306,9 @@ const SelectableItem3D: React.FC<{
         )}
       </group>
 
-      {showGizmo && isSelected && !item.locked && groupRef.current && (
+      {showGizmo && isSelected && !item.locked && (
         <TransformControls
-          object={groupRef.current}
+          object={groupRef as React.RefObject<THREE.Group>}
           mode={transformMode}
           size={0.75}
           onMouseDown={() => {
