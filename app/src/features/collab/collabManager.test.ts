@@ -57,6 +57,16 @@ describe('live rooms', () => {
     expect(store().getActiveProject()?.spaceId).toBe('space_mine');
   });
 
+  it('drops undo steps from before joining, so undo cannot overwrite the room', () => {
+    useFloorCraftStore.setState({ projects: [hosted, mine] });
+    store().openProject(hosted.id);
+    store().addCatalogItem('sofa-3seat', 0, 0);
+    expect(store().past).toHaveLength(1);
+    join().receive(welcome({ ...hosted, name: 'Live version' }));
+    store().undo();
+    expect(store().getActiveProject()?.name).toBe('Live version');
+  });
+
   it('changes nothing when the shared plan does not exist', () => {
     const ws = join();
     ws.receive(welcome(null));
