@@ -402,6 +402,12 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     if (projectBroadcastHook) projectBroadcastHook(next);
   };
 
+  // Uses the edit timer for the open plan, so a queued older copy cannot be saved over this one.
+  const persistRemoteChange = (project: Project) => {
+    if (project.id === get().activeProjectId) schedulePersistProject(project);
+    else void saveProjectToDb(project);
+  };
+
   return {
     hydrated: false,
     appScreen: 'dashboard',
@@ -1775,8 +1781,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       if (!local) return;
       const next = { ...local, comments };
       set({ projects: state.projects.map((p) => (p.id === projectId ? next : p)) });
-      if (projectId === state.activeProjectId) schedulePersistProject(next);
-      else void saveProjectToDb(next);
+      persistRemoteChange(next);
     },
 
     applyRemoteProject: (projectId, remoteProj) => {
@@ -1790,7 +1795,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         folderId: local.folderId,
       };
       set({ projects: state.projects.map((p) => (p.id === projectId ? next : p)) });
-      void saveProjectToDb(next);
+      persistRemoteChange(next);
     },
 
     openSharedProject: (projectId, remoteProj) => {
