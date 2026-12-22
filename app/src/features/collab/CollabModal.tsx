@@ -38,7 +38,7 @@ export const CollabModal: React.FC = () => {
     replyCommentPin,
     toggleResolveComment,
     deleteCommentPin,
-    replaceActiveProjectFromRemote,
+    applyRemoteProject,
     notify,
   } = useFloorCraftStore();
 
@@ -83,7 +83,7 @@ export const CollabModal: React.FC = () => {
   const handleCloudPull = async () => {
     const remote = await collabManager.loadProjectFromServer(serverInput, project.id);
     if (remote) {
-      replaceActiveProjectFromRemote(remote);
+      applyRemoteProject(project.id, remote);
       notify('Loaded latest version from SQLite server', 'success');
     } else {
       notify('No saved version found on server for this project ID.', 'info');

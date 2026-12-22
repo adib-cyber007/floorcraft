@@ -38,8 +38,7 @@ export const App: React.FC = () => {
     const server = params.get('server') || 'http://127.0.0.1:4175';
 
     if (room) {
-      const existing = projects.find((p) => p.id === room) ?? projects[0];
-      if (existing) openProject(existing.id);
+      if (projects.some((p) => p.id === room)) openProject(room);
       collabManager.connect(server, room, 'Guest Collaborator', role, '#2563eb');
       return;
     }

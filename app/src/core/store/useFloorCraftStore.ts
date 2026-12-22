@@ -250,8 +250,9 @@ interface FloorCraftStore {
   replyCommentPin: (commentId: string, text: string) => CommentPin | null;
   toggleResolveComment: (commentId: string) => CommentPin | null;
   deleteCommentPin: (commentId: string) => void;
-  syncCommentsFromRemote: (comments: CommentPin[]) => void;
-  replaceActiveProjectFromRemote: (project: Project) => void;
+  syncCommentsFromRemote: (projectId: string, comments: CommentPin[]) => void;
+  applyRemoteProject: (projectId: string, project: Project) => void;
+  openSharedProject: (projectId: string, project: Project) => void;
   setCollabState: (
     patch: Partial<
       Pick<
@@ -399,6 +400,12 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
     });
     schedulePersistProject(next);
     if (projectBroadcastHook) projectBroadcastHook(next);
+  };
+
+  // Uses the edit timer for the open plan, so a queued older copy cannot be saved over this one.
+  const persistRemoteChange = (project: Project) => {
+    if (project.id === get().activeProjectId) schedulePersistProject(project);
+    else void saveProjectToDb(project);
   };
 
   return {
@@ -1768,27 +1775,51 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       }, false);
     },
 
-    syncCommentsFromRemote: (comments) => {
+    syncCommentsFromRemote: (projectId, comments) => {
       const state = get();
-      const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
-      if (idx === -1) return;
-      const nextProjects = [...state.projects];
-      nextProjects[idx] = { ...nextProjects[idx], comments };
-      set({ projects: nextProjects });
+      const local = state.projects.find((p) => p.id === projectId);
+      if (!local) return;
+      const next = { ...local, comments };
+      set({ projects: state.projects.map((p) => (p.id === projectId ? next : p)) });
+      persistRemoteChange(next);
     },
 
-    replaceActiveProjectFromRemote: (remoteProj) => {
+    applyRemoteProject: (projectId, remoteProj) => {
       const state = get();
-      const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
-      if (idx === -1) {
-        set({ projects: [remoteProj, ...state.projects], activeProjectId: remoteProj.id, appScreen: 'studio' });
-        void saveProjectToDb(remoteProj);
-        return;
+      const local = state.projects.find((p) => p.id === projectId);
+      if (!local) return;
+      const next: Project = {
+        ...remoteProj,
+        id: local.id,
+        spaceId: local.spaceId,
+        folderId: local.folderId,
+      };
+      set({ projects: state.projects.map((p) => (p.id === projectId ? next : p)) });
+      persistRemoteChange(next);
+    },
+
+    openSharedProject: (projectId, remoteProj) => {
+      const state = get();
+      if (state.projects.some((p) => p.id === projectId)) {
+        state.applyRemoteProject(projectId, remoteProj);
+        if (state.activeProjectId === projectId) {
+          // Undo steps from before joining would overwrite the room's plan.
+          set({ past: [], future: [] });
+          return;
+        }
+      } else {
+        const shared: Project = {
+          ...remoteProj,
+          id: projectId,
+          spaceId: state.spaces[0]?.id ?? 'space_default',
+          folderId: undefined,
+        };
+        const projects = [shared, ...state.projects];
+        set({ projects });
+        void saveProjectToDb(shared);
+        void saveWorkspaceMeta(state.spaces, state.folders, projects);
       }
-      const nextProjects = [...state.projects];
-      nextProjects[idx] = { ...remoteProj, id: state.projects[idx].id };
-      set({ projects: nextProjects });
-      void saveProjectToDb(nextProjects[idx]);
+      get().openProject(projectId);
     },
 
     setCollabState: (patch) => set(patch),
