@@ -26,11 +26,11 @@ import {
   Wall,
 } from '@phosphor-icons/react';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
+import { lazyModal, lazyView } from './lazyView';
 import { Canvas2D } from '../editor2d/Canvas2D';
 import { CatalogDrawer } from '../features/catalog-drawer/CatalogDrawer';
 import { InspectorPanel } from '../features/inspector/InspectorPanel';
 import type { ToolId, ViewMode } from '../core/schema/types';
-import { lazyModal, lazyView } from './lazyView';
 
 const Scene3D = lazyView(() => import('../editor3d/Scene3D').then((m) => m.Scene3D));
 const MoodboardView = lazyView(() =>
