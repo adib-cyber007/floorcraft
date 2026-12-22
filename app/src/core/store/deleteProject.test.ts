@@ -10,6 +10,7 @@ describe('deleting a project', () => {
     useFloorCraftStore.setState({
       projects: [createStudioProject('s'), createApartmentProject('s')],
       toast: null,
+      actionToasts: [],
     });
   });
   afterEach(() => vi.useRealTimers());
@@ -19,16 +20,35 @@ describe('deleting a project', () => {
     store().deleteProject(before[0].id);
     expect(store().projects).toEqual([before[1]]);
 
-    store().toast?.action?.run();
+    store().actionToasts[0].action?.run();
     expect(store().projects).toEqual(before);
-    expect(store().toast).toBeNull();
   });
 
   it('keeps the undo option visible longer than a normal message', () => {
     store().deleteProject(store().projects[0].id);
     vi.advanceTimersByTime(9000);
-    expect(store().toast?.action?.label).toBe('Undo');
+    expect(store().actionToasts[0].action?.label).toBe('Undo');
     vi.advanceTimersByTime(1000);
-    expect(store().toast).toBeNull();
+    expect(store().actionToasts).toEqual([]);
+  });
+
+  it('keeps each undo available after later deletes and messages', () => {
+    const [first, second] = store().projects;
+    store().deleteProject(first.id);
+    store().deleteProject(second.id);
+    store().notify('Something else');
+
+    for (const t of store().actionToasts) t.action?.run();
+    expect(new Set(store().projects)).toEqual(new Set([first, second]));
+  });
+
+  it('keeps a newer copy that a live room already restored', () => {
+    const [first, second] = store().projects;
+    store().deleteProject(first.id);
+    const newer = { ...first, name: 'Edited by a teammate' };
+    useFloorCraftStore.setState({ projects: [newer, second] });
+
+    store().actionToasts[0].action?.run();
+    expect(store().projects).toEqual([newer, second]);
   });
 });
