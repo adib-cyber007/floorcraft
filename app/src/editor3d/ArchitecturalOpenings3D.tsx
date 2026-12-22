@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { getThreeMaterial } from '../catalog/materials';
+import { getThreeMaterial } from '../catalog/threeMaterials';
 import type { CompiledOpeningPlacement } from '../core/compiler3d/buildFloorGeometry';
 import type { CustomTexture, Stair } from '../core/schema/types';
 

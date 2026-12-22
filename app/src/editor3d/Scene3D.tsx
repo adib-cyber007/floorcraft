@@ -17,7 +17,7 @@ import {
   Stop,
   Sun,
 } from '@phosphor-icons/react';
-import { getThreeMaterial } from '../catalog/materials';
+import { getThreeMaterial } from '../catalog/threeMaterials';
 import { CustomModelLoader } from '../catalog/models/CustomModelLoader';
 import { ProceduralFurniture } from '../catalog/models/ProceduralFurniture';
 import {
