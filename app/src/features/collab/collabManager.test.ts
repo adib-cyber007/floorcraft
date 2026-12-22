@@ -69,6 +69,44 @@ describe('live rooms', () => {
     expect(store().getActiveProject()?.spaceId).toBe('space_mine');
   });
 
+  describe('renders and other large files', () => {
+    const render = `data:image/png;base64,${'A'.repeat(5000)}`;
+    const snapshot = { id: 's1', name: 'Render', dataUrl: render } as (typeof hosted.snapshots)[number];
+    const withRender = { ...hosted, snapshots: [snapshot] };
+    const edit = () => {
+      store().addCatalogItem('sofa-3seat', 0, 0);
+      vi.advanceTimersByTime(500);
+    };
+    const types = (ws: FakeSocket) => ws.sent.map((m) => m.type).filter((t) => t !== 'join');
+
+    it('sends each file once and then only refers to it', async () => {
+      const ws = await join();
+      ws.receive({ ...welcome(withRender), supportsAssets: true });
+      edit();
+      edit();
+      expect(types(ws)).toEqual(['asset', 'project_update', 'project_update']);
+      expect(JSON.stringify(ws.sent.slice(-2))).not.toContain('AAAA');
+    });
+
+    it('restores received files and does not send them back', async () => {
+      const ws = await join();
+      ws.receive({ type: 'asset', id: 'abc', data: render });
+      const project = { ...withRender, snapshots: [{ ...snapshot, dataUrl: 'asset:abc' }] };
+      ws.receive({ ...welcome(project), supportsAssets: true });
+      expect(store().getActiveProject()?.snapshots[0].dataUrl).toBe(render);
+      edit();
+      expect(types(ws)).toEqual(['project_update']);
+    });
+
+    it('sends whole projects to a server without file support', async () => {
+      const ws = await join();
+      ws.receive(welcome(withRender));
+      edit();
+      expect(types(ws)).toEqual(['project_update']);
+      expect(JSON.stringify(ws.sent)).toContain('AAAA');
+    });
+  });
+
   it('changes nothing when the shared plan does not exist', async () => {
     const ws = await join();
     ws.receive(welcome(null));

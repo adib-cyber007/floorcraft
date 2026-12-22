@@ -35,6 +35,12 @@ db.exec(`
     project_id TEXT PRIMARY KEY,
     secret TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS assets (
+    project_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (project_id, id)
+  );
 `);
 
 const JOIN_TIMEOUT_MS = 10_000;
@@ -159,6 +165,35 @@ function saveProject(id, project) {
   return now;
 }
 
+const ASSET_REF = /"asset:([0-9a-f]{32})"/g;
+
+/** Large files are stored once per project, and its payload refers to them as "asset:<id>". */
+function saveAsset(projectId, id, data) {
+  if (!/^[0-9a-f]{32}$/.test(id) || typeof data !== 'string' || !data.startsWith('data:')) return false;
+  db.prepare('INSERT OR IGNORE INTO assets (project_id, id, data) VALUES (?, ?, ?)').run(projectId, id, data);
+  return true;
+}
+
+function referencedAssets(projectId, payload) {
+  const find = db.prepare('SELECT id, data FROM assets WHERE project_id = ? AND id = ?');
+  const ids = new Set([...payload.matchAll(ASSET_REF)].map((m) => m[1]));
+  return [...ids].map((id) => find.get(projectId, id)).filter(Boolean);
+}
+
+function embedAssets(projectId, payload) {
+  const dataById = new Map(referencedAssets(projectId, payload).map((a) => [a.id, a.data]));
+  return payload.replace(ASSET_REF, (ref, id) => (dataById.has(id) ? JSON.stringify(dataById.get(id)) : ref));
+}
+
+/** Runs once a room is empty, because an open editor can still undo back to a removed file. */
+function deleteUnusedAssets(projectId) {
+  const row = db.prepare('SELECT payload FROM projects WHERE id = ?').get(projectId);
+  const used = new Set([...(row?.payload ?? '').matchAll(ASSET_REF)].map((m) => m[1]));
+  for (const { id } of db.prepare('SELECT id FROM assets WHERE project_id = ?').all(projectId)) {
+    if (!used.has(id)) db.prepare('DELETE FROM assets WHERE project_id = ? AND id = ?').run(projectId, id);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -205,7 +240,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && parts.length === 3) {
         const row = db.prepare('SELECT payload FROM projects WHERE id = ?').get(projectId);
         if (!row) return sendJson(res, 404, { error: 'Project not found' });
-        return sendJson(res, 200, { project: JSON.parse(row.payload), comments: listComments(projectId) });
+        return sendJson(res, 200, { project: JSON.parse(embedAssets(projectId, row.payload)), comments: listComments(projectId) });
       }
 
       // PUT /api/projects/:id
@@ -221,6 +256,7 @@ const server = http.createServer(async (req, res) => {
         if (!can(role, 'owner')) return forbidden();
         db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
         db.prepare('DELETE FROM comments WHERE project_id = ?').run(projectId);
+        db.prepare('DELETE FROM assets WHERE project_id = ?').run(projectId);
         return sendJson(res, 200, { ok: true });
       }
 
@@ -311,9 +347,15 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
 
   // Send initial room state (persisted project if present + peers + comments)
   const existingRow = db.prepare('SELECT payload FROM projects WHERE id = ?').get(roomId);
+  if (existingRow) {
+    for (const asset of referencedAssets(roomId, existingRow.payload)) {
+      ws.send(JSON.stringify({ type: 'asset', ...asset }));
+    }
+  }
   ws.send(
     JSON.stringify({
       type: 'welcome',
+      supportsAssets: true,
       clientId,
       role,
       roomId,
@@ -337,6 +379,11 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
           cursor: msg.cursor,
           viewMode: meta.viewMode,
         });
+      } else if (msg.type === 'asset') {
+        if (!can(role, 'edit')) return;
+        if (saveAsset(roomId, msg.id, msg.data)) {
+          broadcast(roomId, clientId, { type: 'asset', id: msg.id, data: msg.data });
+        }
       } else if (msg.type === 'project_update') {
         if (!can(role, 'edit')) return;
         if (msg.project) {
@@ -368,6 +415,7 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
     room.delete(clientId);
     if (room.size === 0) {
       rooms.delete(roomId);
+      deleteUnusedAssets(roomId);
     } else {
       broadcast(roomId, null, { type: 'presence', peers: presenceList(roomId) });
     }
