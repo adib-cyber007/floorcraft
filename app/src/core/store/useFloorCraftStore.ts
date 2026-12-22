@@ -284,6 +284,18 @@ function schedulePersistProject(project: Project) {
   }, 250);
 }
 
+// Comments, saved views, renders and moodboard cards are not undo steps, so undo must not drop them.
+function restoreFromHistory(target: Project, current: Project): Project {
+  return {
+    ...target,
+    comments: current.comments,
+    cameras: current.cameras,
+    snapshots: current.snapshots,
+    moodboard: current.moodboard,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 function getOrCreateNode(floor: Floor, pt: Vec2, tolerance = 0.12): WallNode {
   for (const n of floor.nodes) {
     if (dist2(n, pt) <= tolerance) return n;
@@ -737,7 +749,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
       if (idx === -1) return;
       const current = state.projects[idx];
-      const previous = state.past[state.past.length - 1];
+      const previous = restoreFromHistory(state.past[state.past.length - 1], current);
       const nextProjects = [...state.projects];
       nextProjects[idx] = previous;
       set({
@@ -747,6 +759,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         selection: { kind: 'none', ids: [] },
       });
       schedulePersistProject(previous);
+      projectBroadcastHook?.(previous);
     },
 
     redo: () => {
@@ -755,7 +768,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const idx = state.projects.findIndex((p) => p.id === state.activeProjectId);
       if (idx === -1) return;
       const current = state.projects[idx];
-      const restored = state.future[0];
+      const restored = restoreFromHistory(state.future[0], current);
       const nextProjects = [...state.projects];
       nextProjects[idx] = restored;
       set({
@@ -765,6 +778,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         selection: { kind: 'none', ids: [] },
       });
       schedulePersistProject(restored);
+      projectBroadcastHook?.(restored);
     },
 
     restoreDeletedRecord: (recordId) => {
