@@ -406,7 +406,8 @@ export const CollabModal: React.FC = () => {
                         const text = replyDrafts[c.id];
                         if (!text?.trim()) return;
                         const upd = replyCommentPin(c.id, text);
-                        if (upd) collabManager.broadcastCommentUpsert(upd);
+                        if (!upd) return;
+                        collabManager.broadcastCommentUpsert(upd);
                         setReplyDrafts((d) => ({ ...d, [c.id]: '' }));
                       }}
                       className="flex gap-1.5 pt-1"
