@@ -29,6 +29,11 @@ export const ToastBanner: React.FC = () => {
     >
       <Icon size={16} weight="bold" />
       <span>{toast.message}</span>
+      {toast.action && (
+        <button type="button" onClick={toast.action.run} className="font-bold underline">
+          {toast.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={clearToast}
