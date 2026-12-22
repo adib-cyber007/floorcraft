@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useFloorCraftStore } from '../core/store/useFloorCraftStore';
 
 type StoreState = ReturnType<typeof useFloorCraftStore.getState>;
+type ModalFlag = Extract<keyof StoreState, `show${string}`>;
 
 const Loading: React.FC<{ className: string }> = ({ className }) => (
   <div role="status" className={`flex items-center justify-center text-xs font-semibold text-[#5f6670] ${className}`}>
@@ -11,7 +12,7 @@ const Loading: React.FC<{ className: string }> = ({ className }) => (
 
 /** Catches a failed download, such as going offline or a new release replacing the old files. */
 class LoadBoundary extends React.Component<
-  { className: string; children: React.ReactNode },
+  { className: string; onClose?: () => void; children: React.ReactNode },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -29,6 +30,11 @@ class LoadBoundary extends React.Component<
           <button type="button" onClick={() => window.location.reload()} className="underline">
             Reload
           </button>
+          {this.props.onClose && (
+            <button type="button" onClick={this.props.onClose} className="underline">
+              Close
+            </button>
+          )}
         </div>
       </div>
     );
@@ -36,11 +42,9 @@ class LoadBoundary extends React.Component<
 }
 
 /** Downloads a full-size view the first time it is shown. */
-export function lazyView<P extends object>(
-  load: () => Promise<React.ComponentType<P>>,
-  className = 'h-full w-full'
-): React.FC<P> {
+export function lazyView<P extends object>(load: () => Promise<React.ComponentType<P>>): React.FC<P> {
   const View = lazy(async () => ({ default: (await load()) as React.ComponentType<object> }));
+  const className = 'h-full w-full';
   return (props) => (
     <LoadBoundary className={className}>
       <Suspense fallback={<Loading className={className} />}>
@@ -51,17 +55,27 @@ export function lazyView<P extends object>(
 }
 
 /** Downloads a modal the first time it opens, then keeps it mounted so its form state survives closing. */
-export function lazyModal(
-  isOpen: (state: StoreState) => boolean,
-  load: () => Promise<React.ComponentType>
-): React.FC {
-  const Modal = lazyView(load, 'fixed inset-0 z-50 bg-black/30');
+export function lazyModal(flag: ModalFlag, load: () => Promise<React.ComponentType>): React.FC {
+  const Modal = lazy(async () => ({ default: await load() }));
+  const className = 'fixed inset-0 z-50 bg-black/30';
   return () => {
-    const open = useFloorCraftStore(isOpen);
+    const open = useFloorCraftStore((s) => s[flag]);
     const [opened, setOpened] = useState(open);
     useEffect(() => {
       if (open) setOpened(true);
     }, [open]);
-    return open || opened ? <Modal /> : null;
+    if (!open && !opened) return null;
+
+    const close = () => {
+      setOpened(false);
+      useFloorCraftStore.setState({ [flag]: false });
+    };
+    return (
+      <LoadBoundary className={className} onClose={close}>
+        <Suspense fallback={<Loading className={className} />}>
+          <Modal />
+        </Suspense>
+      </LoadBoundary>
+    );
   };
 }

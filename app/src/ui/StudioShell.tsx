@@ -37,39 +37,39 @@ const MoodboardView = lazyView(() =>
   import('../features/moodboard/MoodboardView').then((m) => m.MoodboardView)
 );
 const AiStudioModal = lazyModal(
-  (s) => s.showAiModal,
+  'showAiModal',
   () => import('../features/ai-tools/AiStudioModal').then((m) => m.AiStudioModal)
 );
 const CollabModal = lazyModal(
-  (s) => s.showCollabModal,
+  'showCollabModal',
   () => import('../features/collab/CollabModal').then((m) => m.CollabModal)
 );
 const BudgetModal = lazyModal(
-  (s) => s.showBudgetModal,
+  'showBudgetModal',
   () => import('../features/inspector/BudgetModal').then((m) => m.BudgetModal)
 );
 const RenderStudioModal = lazyModal(
-  (s) => s.showRenderModal,
+  'showRenderModal',
   () => import('../features/exports/RenderStudioModal').then((m) => m.RenderStudioModal)
 );
 const ExportModal = lazyModal(
-  (s) => s.showExportModal,
+  'showExportModal',
   () => import('../features/exports/ExportModal').then((m) => m.ExportModal)
 );
 const ImportModelModal = lazyModal(
-  (s) => s.showImportModelModal,
+  'showImportModelModal',
   () => import('../features/exports/UtilityModals').then((m) => m.ImportModelModal)
 );
 const BlueprintUnderlayModal = lazyModal(
-  (s) => s.showUnderlayModal,
+  'showUnderlayModal',
   () => import('../features/exports/UtilityModals').then((m) => m.BlueprintUnderlayModal)
 );
 const TrashDrawerModal = lazyModal(
-  (s) => s.showTrashDrawer,
+  'showTrashDrawer',
   () => import('../features/exports/UtilityModals').then((m) => m.TrashDrawerModal)
 );
 const ShortcutsModal = lazyModal(
-  (s) => s.showShortcutsModal,
+  'showShortcutsModal',
   () => import('../features/exports/UtilityModals').then((m) => m.ShortcutsModal)
 );
 
