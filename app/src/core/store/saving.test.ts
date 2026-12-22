@@ -72,6 +72,18 @@ describe('saving', () => {
     expect(saved?.floors[0].items).toHaveLength(edited);
   });
 
+  it('does not retry an older copy while a newer save is running', async () => {
+    full = true;
+    store().addCatalogItem('sofa-3seat', 0, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    full = false;
+    store().addCatalogItem('sofa-3seat', 1, 0);
+    const newer = flushPendingSave();
+    await Promise.all([newer, retryFailedSaves()]);
+    const saved = await loadWorkspace();
+    expect(saved?.projects[0].floors[0].items).toHaveLength(store().getActiveFloor()!.items.length);
+  });
+
   it('does not bring back a project deleted while its save was pending', async () => {
     store().addCatalogItem('sofa-3seat', 0, 0);
     store().deleteProject(store().projects[0].id);

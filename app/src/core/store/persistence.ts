@@ -29,11 +29,12 @@ function reportStatus() {
 
 async function trackWrite(project: Project, write: () => Promise<void>): Promise<boolean> {
   pendingWrites++;
+  // A newer write replaces the failed copy, so Retry cannot bring back older content.
+  failedProjects.delete(project.id);
   reportStatus();
   let ok = true;
   try {
     await write();
-    failedProjects.delete(project.id);
   } catch {
     ok = false;
     failedProjects.set(project.id, project);
