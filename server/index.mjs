@@ -167,20 +167,21 @@ function saveProject(id, project) {
 
 const ASSET_REF = /"asset:([0-9a-f]{32})"/g;
 
-/**
- * Large files are stored once per project, and its payload refers to them as "asset:<id>".
- * Returns whether the file is new, because a stored one never changes.
- */
+/** Large files are stored once per project and never change. Its payload refers to them as "asset:<id>". */
 function saveAsset(projectId, id, data) {
-  if (!/^[0-9a-f]{32}$/.test(id) || typeof data !== 'string' || !data.startsWith('data:')) return false;
-  const insert = db.prepare('INSERT OR IGNORE INTO assets (project_id, id, data) VALUES (?, ?, ?)');
-  return insert.run(projectId, id, data).changes === 1;
+  if (!/^[0-9a-f]{32}$/.test(id) || typeof data !== 'string' || !data.startsWith('data:')) return;
+  db.prepare('INSERT OR IGNORE INTO assets (project_id, id, data) VALUES (?, ?, ?)').run(projectId, id, data);
 }
 
-function referencedAssets(projectId, payload) {
+function assetIds(payload) {
+  return new Set([...payload.matchAll(ASSET_REF)].map((m) => m[1]));
+}
+
+function referencedAssets(projectId, payload, previousPayload = '') {
   const find = db.prepare('SELECT id, data FROM assets WHERE project_id = ? AND id = ?');
-  const ids = new Set([...payload.matchAll(ASSET_REF)].map((m) => m[1]));
-  return [...ids].map((id) => find.get(projectId, id)).filter(Boolean);
+  const previous = assetIds(previousPayload);
+  const added = [...assetIds(payload)].filter((id) => !previous.has(id));
+  return added.map((id) => find.get(projectId, id)).filter(Boolean);
 }
 
 function embedAssets(projectId, payload) {
@@ -191,7 +192,7 @@ function embedAssets(projectId, payload) {
 /** Runs once a room is empty, because an open editor can still undo back to a removed file. */
 function deleteUnusedAssets(projectId) {
   const row = db.prepare('SELECT payload FROM projects WHERE id = ?').get(projectId);
-  const used = new Set([...(row?.payload ?? '').matchAll(ASSET_REF)].map((m) => m[1]));
+  const used = assetIds(row?.payload ?? '');
   for (const { id } of db.prepare('SELECT id FROM assets WHERE project_id = ?').all(projectId)) {
     if (!used.has(id)) db.prepare('DELETE FROM assets WHERE project_id = ? AND id = ?').run(projectId, id);
   }
@@ -350,8 +351,7 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
 
   // Send initial room state (persisted project if present + peers + comments)
   const existingRow = db.prepare('SELECT payload FROM projects WHERE id = ?').get(roomId);
-  // Includes files the plan no longer uses, because another editor can still undo back to them.
-  for (const asset of db.prepare('SELECT id, data FROM assets WHERE project_id = ?').iterate(roomId)) {
+  for (const asset of referencedAssets(roomId, existingRow?.payload ?? '')) {
     ws.send(JSON.stringify({ type: 'asset', ...asset }));
   }
   ws.send(
@@ -383,13 +383,16 @@ function joinRoom(ws, roomId, grantedRole, { name, color }) {
         });
       } else if (msg.type === 'asset') {
         if (!can(role, 'edit')) return;
-        if (saveAsset(roomId, msg.id, msg.data)) {
-          broadcast(roomId, clientId, { type: 'asset', id: msg.id, data: msg.data });
-        }
+        saveAsset(roomId, msg.id, msg.data);
       } else if (msg.type === 'project_update') {
         if (!can(role, 'edit')) return;
         if (msg.project) {
+          const before = db.prepare('SELECT payload FROM projects WHERE id = ?').get(roomId)?.payload ?? '';
           saveProject(roomId, msg.project);
+          // Sent when the plan starts using a file, so an undo also reaches people who joined after its removal.
+          for (const asset of referencedAssets(roomId, JSON.stringify(msg.project), before)) {
+            broadcast(roomId, clientId, { type: 'asset', ...asset });
+          }
           broadcast(roomId, clientId, {
             type: 'project_sync',
             senderId: clientId,
