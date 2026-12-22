@@ -288,15 +288,15 @@ wss.on('connection', (ws) => {
     } catch {
       msg = null;
     }
-    const roomId = String(msg?.room ?? '');
-    const role = msg?.type === 'join' ? verifyToken(roomId, msg.token) : null;
+    const isJoin = msg?.type === 'join' && typeof msg.room === 'string' && typeof msg.token === 'string';
+    const role = isJoin ? verifyToken(msg.room, msg.token) : null;
     if (!role) {
       ws.close(4401, 'Invalid invite');
       return;
     }
-    joinRoom(ws, roomId, role, {
-      name: String(msg.name || 'Collaborator').slice(0, 40),
-      color: String(msg.color || '#20bd57'),
+    joinRoom(ws, msg.room, role, {
+      name: typeof msg.name === 'string' && msg.name ? msg.name.slice(0, 40) : 'Collaborator',
+      color: typeof msg.color === 'string' && msg.color ? msg.color : '#20bd57',
     });
   });
 });

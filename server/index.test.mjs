@@ -105,3 +105,13 @@ test('live rooms reject bad invites and ignore edits from viewers', async () => 
   await once(editor, 'close');
   assert.equal((await api('GET', '/live', owner)).body.project.name, 'Edited');
 });
+
+test('a malformed join closes the connection without stopping the server', async () => {
+  const { invite } = await setup('malformed');
+  const uncoercible = { toString: 1, valueOf: 1 };
+  const bad = await join(uncoercible, 'view.x');
+  assert.equal((await once(bad, 'close'))[0], 4401);
+  const next = await join('malformed', await invite('view'));
+  assert.equal(JSON.parse(String((await once(next, 'message'))[0])).role, 'view');
+  next.close();
+});
