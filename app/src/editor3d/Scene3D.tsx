@@ -268,8 +268,9 @@ const SelectableItem3D: React.FC<{
       };
       g.scale.set(1, 1, 1);
     }
+    const digits = transformMode === 'rotate' ? 4 : 3;
     const changed = (Object.keys(patch) as Array<keyof typeof patch>).some(
-      (key) => Math.abs((patch[key] ?? 0) - item[key]) > 1e-3
+      (key) => patch[key] !== Number(item[key].toFixed(digits))
     );
     if (changed) updateItem(item.id, patch);
   };
