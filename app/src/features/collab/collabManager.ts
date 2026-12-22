@@ -3,6 +3,7 @@ import {
   useFloorCraftStore,
 } from '../../core/store/useFloorCraftStore';
 import type { CommentPin, Project, Vec2 } from '../../core/schema/types';
+import { RoomAssets } from './roomAssets';
 import { ensureRoomToken, getRoomToken, projectUrl, rememberRoomToken } from './roomAccess';
 
 const INVALID_INVITE = 4401;
@@ -15,6 +16,7 @@ class CollabManager {
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
   private suppressBroadcast = false;
   private attempt = 0;
+  private assets: RoomAssets | null = null;
 
   constructor() {
     registerProjectBroadcastHook((project) => {
@@ -24,11 +26,19 @@ class CollabManager {
       if (state.collabRole !== 'edit') return;
       if (this.pushTimer) clearTimeout(this.pushTimer);
       this.pushTimer = setTimeout(() => {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-          this.ws.send(JSON.stringify({ type: 'project_update', project }));
-        }
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) this.sendProject(this.ws, project);
       }, 180);
     });
+  }
+
+  private sendProject(ws: WebSocket, project: Project) {
+    if (!this.assets) {
+      ws.send(JSON.stringify({ type: 'project_update', project }));
+      return;
+    }
+    const { value, added } = this.assets.detach(project);
+    for (const asset of added) ws.send(JSON.stringify({ type: 'asset', ...asset }));
+    ws.send(JSON.stringify({ type: 'project_update', project: value }));
   }
 
   async connect(serverUrl: string, roomId: string, name: string, color: string, inviteToken?: string) {
@@ -60,6 +70,7 @@ class CollabManager {
     const ws = new WebSocket(`${wsBase}/ws`);
     this.ws = ws;
     this.roomId = roomId;
+    const assets = new RoomAssets();
 
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: 'join', room: roomId, token, name, color }));
@@ -68,8 +79,13 @@ class CollabManager {
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data));
+        if (msg.project) msg.project = assets.attach(msg.project);
         const st = useFloorCraftStore.getState();
-        if (msg.type === 'welcome') {
+        if (msg.type === 'asset') {
+          assets.add(msg);
+        } else if (msg.type === 'welcome') {
+          // Older servers do not store files separately, so they still get whole projects.
+          this.assets = msg.supportsAssets ? assets : null;
           try {
             rememberRoomToken(serverUrl, roomId, token);
           } catch {
@@ -93,7 +109,7 @@ class CollabManager {
             return;
           } else if (msg.role === 'edit' && ws.readyState === WebSocket.OPEN) {
             // Seed server SQLite with the local project if the room is fresh & user can edit
-            ws.send(JSON.stringify({ type: 'project_update', project: local }));
+            this.sendProject(ws, local);
           }
           st.notify(`Connected to live room (${msg.role} access)`, 'success');
           if (Array.isArray(msg.comments) && msg.comments.length > 0) {
@@ -133,6 +149,7 @@ class CollabManager {
         }
         this.ws = null;
         this.roomId = null;
+        this.assets = null;
         useFloorCraftStore.getState().setCollabState({
           collabStatus: 'disconnected',
           collabRoomId: null,
@@ -151,6 +168,7 @@ class CollabManager {
       const old = this.ws;
       this.ws = null;
       this.roomId = null;
+      this.assets = null;
       old.close();
     }
     useFloorCraftStore.getState().setCollabState({

@@ -115,3 +115,56 @@ test('a malformed join closes the connection without stopping the server', async
   assert.equal(JSON.parse(String((await once(next, 'message'))[0])).role, 'view');
   next.close();
 });
+
+test('large files are stored once, delivered before the plan, and removed when unused', async () => {
+  const { owner, invite } = await setup('files');
+  const id = 'a'.repeat(32);
+  const data = 'data:image/png;base64,AAAA';
+  const withFile = { name: 'Plan', snapshots: [{ dataUrl: `asset:${id}` }] };
+  const inbox = async (token) => {
+    const ws = await join('files', token);
+    const messages = [];
+    ws.on('message', (raw) => messages.push(JSON.parse(String(raw))));
+    const until = async (type) => {
+      while (!messages.some((m) => m.type === type)) await once(ws, 'message');
+      return messages;
+    };
+    await until('welcome');
+    return { ws, until, send: (msg) => ws.send(JSON.stringify(msg)) };
+  };
+
+  const viewer = await inbox(await invite('view'));
+  viewer.send({ type: 'asset', id: 'b'.repeat(32), data });
+  const editor = await inbox(owner);
+  editor.send({ type: 'asset', id, data });
+  editor.send({ type: 'project_update', project: withFile });
+  const seen = (await viewer.until('project_sync')).filter((m) => ['asset', 'project_sync'].includes(m.type));
+  assert.deepEqual(seen.map((m) => m.type), ['asset', 'project_sync']);
+  assert.equal(seen[1].project.snapshots[0].dataUrl, `asset:${id}`);
+
+  const late = await inbox(owner);
+  assert.deepEqual((await late.until('welcome')).slice(0, 2).map((m) => m.type), ['asset', 'welcome']);
+  assert.equal((await api('GET', '/files', owner)).body.project.snapshots[0].dataUrl, data);
+
+  editor.send({ type: 'asset', id, data: `${data}BBBB` });
+  editor.send({ type: 'project_update', project: { name: 'Plan' } });
+  while (!(await viewer.until('project_sync')).some((m) => m.type === 'project_sync' && !m.project.snapshots)) {
+    await once(viewer.ws, 'message');
+  }
+  const received = (await viewer.until('asset')).filter((m) => m.type === 'asset');
+  assert.deepEqual(received.map((m) => m.data), [data]);
+
+  const afterRemoval = await inbox(owner);
+  assert.equal((await afterRemoval.until('welcome')).some((m) => m.type === 'asset'), false);
+  editor.send({ type: 'project_update', project: withFile });
+  const restored = (await afterRemoval.until('project_sync')).filter((m) => ['asset', 'project_sync'].includes(m.type));
+  assert.deepEqual(restored.map((m) => m.data ?? m.type), [data, 'project_sync']);
+  editor.send({ type: 'project_update', project: { name: 'Plan' } });
+
+  for (const { ws } of [viewer, editor, late, afterRemoval]) {
+    ws.close();
+    await once(ws, 'close');
+  }
+  await api('PUT', '/files', owner, { project: withFile });
+  assert.equal((await api('GET', '/files', owner)).body.project.snapshots[0].dataUrl, `asset:${id}`);
+});
