@@ -802,7 +802,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const state = get();
       const rec = state.deletedRecords.find((r) => r.id === recordId);
       if (!rec) return;
-      mutateActiveProject((draft) => {
+      const changed = mutateActiveProject((draft) => {
         const floor = draft.floors.find((f) => f.id === rec.floorId) ?? draft.floors[0];
         if (!floor) return;
         if (rec.kind === 'item') {
@@ -819,6 +819,7 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
           recomputeRooms(floor);
         }
       });
+      if (!changed) return;
       set((s) => ({
         deletedRecords: s.deletedRecords.filter((r) => r.id !== recordId),
       }));
@@ -1163,11 +1164,12 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         payload: JSON.parse(JSON.stringify(target)),
         extraNodes: JSON.parse(JSON.stringify(extraNodes)),
       };
-      mutateActiveProject((_draft, f) => {
+      const changed = mutateActiveProject((_draft, f) => {
         f.walls = f.walls.filter((w) => w.id !== wallId);
         pruneOrphanNodes(f);
         recomputeRooms(f);
       });
+      if (!changed) return;
       set((s) => ({
         selection: { kind: 'none', ids: [] },
         deletedRecords: [record, ...s.deletedRecords.slice(0, 29)],
@@ -1293,9 +1295,10 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
         deletedAt: new Date().toISOString(),
         payload: JSON.parse(JSON.stringify(target)),
       };
-      mutateActiveProject((_draft, f) => {
+      const changed = mutateActiveProject((_draft, f) => {
         f.stairs = f.stairs.filter((s) => s.id !== stairId);
       });
+      if (!changed) return;
       set((s) => ({
         selection: { kind: 'none', ids: [] },
         deletedRecords: [rec, ...s.deletedRecords.slice(0, 29)],
@@ -1426,12 +1429,13 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
           }
         }
         if (removed.length === 0) return;
-        mutateActiveProject((draft, f) => {
+        const changed = mutateActiveProject((draft, f) => {
           f.items = f.items.filter((i) => !idSet.has(i.id) || i.locked);
           draft.groups = draft.groups
             .map((g) => ({ ...g, itemIds: g.itemIds.filter((id) => !idSet.has(id)) }))
             .filter((g) => g.itemIds.length > 1);
         });
+        if (!changed) return;
         set((s) => ({
           selection: { kind: 'none', ids: [] },
           deletedRecords: [...removed, ...s.deletedRecords].slice(0, 30),

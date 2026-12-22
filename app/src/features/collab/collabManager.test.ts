@@ -106,6 +106,11 @@ describe('live rooms', () => {
     expect(store().toast?.message).toContain('not change it');
     expect(store().getActiveFloor()).toBe(floor);
 
+    store().setSelection({ kind: 'item', ids: [floor.items[0].id] });
+    store().deleteSelected();
+    store().deleteWall(floor.walls[0].id);
+    expect(store().deletedRecords).toEqual([]);
+
     store().updateEnvironment({ skyPreset: 'evening' });
     expect(store().getActiveProject()?.environment.skyPreset).toBe('evening');
 
