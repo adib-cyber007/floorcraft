@@ -60,11 +60,7 @@ class CollabManager {
           const local = st.projects.find((p) => p.id === roomId);
           if (msg.project) {
             this.suppressBroadcast = true;
-            if (local) {
-              st.applyRemoteProject(roomId, msg.project);
-              // Undo steps from before joining would overwrite the room's plan.
-              if (st.activeProjectId === roomId) useFloorCraftStore.setState({ past: [], future: [] });
-            } else st.openSharedProject(roomId, msg.project);
+            st.openSharedProject(roomId, msg.project);
             this.suppressBroadcast = false;
           } else if (!local) {
             this.disconnect();

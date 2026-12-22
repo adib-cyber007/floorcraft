@@ -1797,6 +1797,11 @@ export const useFloorCraftStore = create<FloorCraftStore>((set, get) => {
       const state = get();
       if (state.projects.some((p) => p.id === projectId)) {
         state.applyRemoteProject(projectId, remoteProj);
+        if (state.activeProjectId === projectId) {
+          // Undo steps from before joining would overwrite the room's plan.
+          set({ past: [], future: [] });
+          return;
+        }
       } else {
         const shared: Project = {
           ...remoteProj,
