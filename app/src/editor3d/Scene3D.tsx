@@ -261,6 +261,7 @@ const SelectableItem3D: React.FC<{
         rotZ: Number(g.rotation.z.toFixed(4)),
       };
     } else {
+      if (g.scale.equals(new THREE.Vector3(1, 1, 1))) return;
       patch = {
         width: Math.max(0.15, Number((item.width * g.scale.x).toFixed(3))),
         height: Math.max(0.1, Number((item.height * g.scale.y).toFixed(3))),
